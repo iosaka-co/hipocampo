@@ -34,8 +34,8 @@ services:
       EMBEDDING_MODEL: Xenova/bge-m3
       EMBEDDING_DTYPE: q8
       TRANSFORMERS_CACHE: /data/models
-      # Claude Haiku 5.5: reranking, passage context and the nightly curator. Without it the
-      # server falls back to the local models. Set it in the platform, never in this file.
+      # Claude Haiku 5.5: reranking, passage context and the nightly curator. Without it
+      # searches answer in RRF order. Set it in the platform, never in this file.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Language memories are written and curated in: pt, es or en.
       MEMORY_LANGUAGE: ${MEMORY_LANGUAGE:-pt}

@@ -19,21 +19,21 @@ Cada instalação começa vazia e gera as próprias senhas. Este repositório n�
 
 ## Quão bem ele encontra as memórias
 
-A cada push, o CI instala o Hipocampo do zero e grava 101 memórias fictícias em inglês, português e espanhol: uma loja virtual e o código dela, uma padaria, uma horta comunitária, um clube de astronomia e, num segundo projeto, uma clínica odontológica com temas parecidos. Depois faz 201 perguntas escritas com palavras diferentes das memórias e confere se a memória certa aparece entre os três primeiros resultados. 25 das perguntas não têm resposta em nenhuma memória, para conferir se os hooks ficam em silêncio. Esta rodada usou o reranker local, sem chave do Claude Haiku:
+A cada push, o CI instala o Hipocampo do zero e grava 101 memórias fictícias em inglês, português e espanhol: uma loja virtual e o código dela, uma padaria, uma horta comunitária, um clube de astronomia e, num segundo projeto, uma clínica odontológica com temas parecidos. Depois faz 201 perguntas escritas com palavras diferentes das memórias e confere se a memória certa aparece entre os três primeiros resultados. 25 das perguntas não têm resposta em nenhuma memória, para conferir se os hooks ficam em silêncio. Estes são os números sem chave do Claude Haiku, quando nada relê os resultados:
 
 | Tipo de pergunta | Perguntas | Primeiro resultado | Top 3 |
 |---|---:|---:|---:|
-| Mesmo sentido, outras palavras | 53 | 89% | 92% |
+| Mesmo sentido, outras palavras | 53 | 72% | 94% |
 | Um detalhe do texto | 18 | 94% | 94% |
 | Só algumas palavras-chave | 15 | 100% | 100% |
-| Um identificador do código, como `ERR_STOCK_LOCK` | 20 | 100% | 100% |
+| Um identificador do código, como `ERR_STOCK_LOCK` | 20 | 90% | 100% |
 | Memória atual, não a que ela substituiu | 11 | 100% | 100% |
-| Pergunta em outro idioma | 33 | 82% | 88% |
+| Pergunta em outro idioma | 33 | 39% | 64% |
 | Sem acentos | 11 | 100% | 100% |
-| Outro projeto trata do mesmo assunto | 15 | 93% | 100% |
-| **Todas com resposta** | **176** | **92%** | **95%** |
+| Outro projeto trata do mesmo assunto | 15 | 87% | 93% |
+| **Todas com resposta** | **176** | **77%** | **90%** |
 
-Com 176 perguntas, o acerto real no top 3 fica entre 91% e 97% (intervalo de confiança de 95%). Uma memória substituída nunca veio em primeiro. Nas 25 perguntas sem resposta, os hooks (nota 0,6 ou mais) ficaram em silêncio 21 vezes e, nas que têm resposta, mostraram a memória certa em 60% delas. O ponto fraco é a pergunta num idioma para uma memória escrita em outro. As perguntas e as memórias estão em [scripts/search-quality.json](scripts/search-quality.json). Para medir no seu computador, rode `node scripts/search-quality.mjs` numa instalação descartável, porque ele grava as memórias fictícias no banco.
+Com 176 perguntas, o acerto real no top 3 fica entre 85% e 94% (intervalo de confiança de 95%). Uma memória substituída nunca veio em primeiro. Sem chave os resultados não têm nota, então os hooks ficam em silêncio em todas as perguntas e o agente precisa buscar. O ponto fraco é a pergunta num idioma para uma memória escrita em outro. As perguntas e as memórias estão em [scripts/search-quality.json](scripts/search-quality.json). Para medir no seu computador, rode `node scripts/search-quality.mjs` numa instalação descartável, porque ele grava as memórias fictícias no banco.
 
 ## Instalar no seu computador
 
@@ -62,7 +62,7 @@ Na aba **Instalação** do painel, use **Copiar pedido** e cole o texto no Claud
 
 ## Claude Haiku (opcional)
 
-Sem chave nenhuma, tudo funciona com modelos locais: a busca é reordenada pelo bge-reranker-v2-m3 e o curador faz só a manutenção que não depende de modelo.
+Sem chave nenhuma, nada sai do seu servidor: a busca compara sentido e palavras com o modelo local BGE-M3 e responde nessa ordem, os hooks entregam as regras e o estado do projeto mas não sugerem memórias a cada mensagem, e o curador faz só a manutenção que não depende de modelo.
 
 Com a sua própria chave da Anthropic em `ANTHROPIC_API_KEY` no `.env`, o Claude Haiku reordena as buscas, escreve o contexto e as palavras-chave de cada memória, reescreve buscas fracas e divide memórias grandes no curador. A busca fica mais precisa, mas:
 

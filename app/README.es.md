@@ -81,15 +81,13 @@ nocturno.
 
 ## Claude Haiku (opcional)
 
-Sin clave, todo funciona con modelos locales. Con `ANTHROPIC_API_KEY` configurada (tu
-propia clave, en el `.env` del servidor, nunca en el código), Claude Haiku 5.5 (`src/haiku.js`,
+Sin clave, la búsqueda responde en el orden RRF (sin nota y sin reescritura), los hooks no sugieren
+memorias por su cuenta y no se carga ningún otro modelo. Con `ANTHROPIC_API_KEY` configurada (tu propia clave, en el `.env` del servidor, nunca en el código), Claude Haiku 5.5 (`src/haiku.js`,
 SDK oficial `@anthropic-ai/sdk`) hace el trabajo de lenguaje, y las llamadas se cobran en
 tu cuenta de Anthropic:
 
 - **Reranker:** vuelve a leer de una vez los mejores `RERANK_CANDIDATES` (25 por defecto) y le da a cada uno una nota de 0 a 10.
-  El
-  reranker local no se carga (libera alrededor de 1 GB de RAM).
-  `RERANKER=local` vuelve a bge-reranker y `RERANKER=off` lo desactiva.
+  `RERANKER=off` lo desactiva.
   Cada candidato llega entero (hasta 2.600 caracteres) y empieza con
   `projeto · tipo · título — resumo`, para que el modelo distinga proyectos con nombres parecidos.
   La API no acepta `temperature` en estos modelos, así que el orden varía un poco entre
@@ -196,19 +194,18 @@ y descarta un registro si se edita durante el cálculo. La respuesta informa
    acentos, con prefijos: "decision" encuentra "decisión" y "backups" encuentra
    "backup"). Cada memoria queda representada por su mejor fragmento, y las listas (junto con
    las palabras clave de Haiku, cuando existen) se fusionan con Reciprocal Rank Fusion (k=60).
-3. **Reranker.** Los mejores candidatos se vuelven a leer junto con la pregunta y
-   reciben el orden final. Con `ANTHROPIC_API_KEY`, quien los lee es Claude Haiku
-   (25 candidatos, sección anterior); sin la clave, un cross-encoder local
-   (bge-reranker-v2-m3) lee los 8 primeros. Si falla, vale el orden RRF.
+3. **Reranker.** Con `ANTHROPIC_API_KEY`, Claude Haiku vuelve a leer los mejores candidatos junto
+   con la pregunta y da el orden final (25 candidatos, sección anterior).
+   Sin la clave, o si Haiku falla, vale el orden RRF.
 4. **Respuesta.** Cada resultado trae la memoria completa y, en `passage`, el fragmento
-   que respondió; `rerank_score` es la nota del reranker (de 0 a 1) y `score` sigue
+   que respondió; `rerank_score` es la nota del reranker (de 0 a 1, ausente en el orden RRF) y `score` sigue
    siendo el RRF. Las memorias con un estado distinto de `active` no aparecen.
 
 Las memorias que todavía no tienen fragmentos (justo después del despliegue, o si el modelo no estaba disponible) se
 buscan por el texto completo hasta que termina la indexación. Al arrancar, el servidor
-carga BGE-M3, genera los fragmentos pendientes en segundo plano, precalienta el reranker
+carga BGE-M3, genera los fragmentos pendientes en segundo plano
 y revisa los pendientes cada 10 minutos. `/health` muestra `chunksPending`,
-`rerankerReady` y `searchStrategy`.
+`searchStrategy` y `haiku.lastError` (el error de la última llamada, vacío cuando funcionó).
 
 ### Variables de la búsqueda
 
@@ -216,7 +213,7 @@ y revisa los pendientes cada 10 minutos. `/health` muestra `chunksPending`,
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | vacío | Activa Claude Haiku en el reranker, en el contexto de los fragmentos y en el curador. |
 | `MEMORY_LANGUAGE` | `pt` | Idioma de las memorias: `pt`, `es` o `en`. Se aplica a lo que escriben Haiku y el curador, a las revisiones de texto (palabras pegadas, frases que envejecen) y a las reglas que el instalador pone en los agentes. También es el idioma de las instrucciones y herramientas del MCP (`src/mcp-text.js`) y de los mensajes de la API (`src/messages.js`); el panel pide los mensajes en su propio idioma con el encabezado `X-Hipocampo-Lang`. Cambiarlo después no traduce las memorias antiguas. |
-| `RERANKER` | `on` | `on` usa Haiku cuando hay clave y el modelo local cuando no la hay; `local` fuerza bge-reranker; `off` lo desactiva (orden RRF). |
+| `RERANKER` | `on` | `on` usa Haiku cuando hay clave; `off` lo desactiva (orden RRF). El valor antiguo `local` cuenta como `off`. |
 | `CONTEXTUAL_CHUNKS` | `on` | `off` desactiva la frase de contexto de Haiku en los fragmentos. |
 | `KEY_EXPANSION` | `on` | `off` desactiva las palabras clave y preguntas que Haiku genera para cada memoria. |
 | `RERANK_VOTES` | `3` | Llamadas del reranker en paralelo, cada una con otro orden de los candidatos (de 1 a 5). |
@@ -224,10 +221,7 @@ y revisa los pendientes cada 10 minutos. `/health` muestra `chunksPending`,
 | `QUERY_REWRITE` | `on` | `off` desactiva la reescritura de las búsquedas con nota baja (solo con el reranker Haiku). |
 | `QUERY_REWRITE_BELOW` | `0.9` | Nota del mejor candidato (de 0 a 1) por debajo de la cual se reescribe la búsqueda. |
 | `RERANK_LLM_MODEL` | modelo de Haiku | Modelo solo del reranker; mide antes de cambiarlo. |
-| `RERANK_MODEL` | `onnx-community/bge-reranker-v2-m3-ONNX` | Modelo del cross-encoder local. |
-| `RERANK_DTYPE` | `q8` | Cuantización del modelo local (~570 MB en disco, ~1 GB de RAM). |
-| `RERANK_CANDIDATES` | `25` con Haiku, `16` local | Cuántos candidatos vuelve a leer el reranker (de 3 a 50). Con el modelo local, cada candidato cuesta ~250 ms de CPU. |
-| `RERANK_MAX_LENGTH` | `256` | Tokens leídos por candidato (pregunta + fragmento, de 128 a 1024). Los valores más altos cuestan más CPU por candidato. |
+| `RERANK_CANDIDATES` | `25` | Cuántos candidatos vuelve a leer el reranker (de 3 a 50). |
 | `RERANK_BUDGET_MS` | `8000` | Tiempo máximo del reranker por búsqueda. El servidor mide el costo por candidato y vuelve a leer solo los que caben (mínimo 3); si se pasa, responde en el orden RRF. `0` quita el límite. La respuesta de `/api/search` trae `timings` (embedMs, sqlMs, rerankMs, reranked). |
 
 ### Memorias reemplazadas
@@ -275,7 +269,7 @@ para una lista de preguntas reales (Top 1, Top 3, Top 5, MRR) y cuántas
 veces aparece una versión desactualizada antes de la vigente.
 
 ```sh
-# Sin conexión: compara configuraciones con los modelos reales en un PostgreSQL en memoria
+# Sin conexión: compara configuraciones con el modelo de vectores real en un PostgreSQL en memoria (sin reranker)
 npm install   # incluye PGlite, solo para desarrollo
 node scripts/evaluate.mjs --memories memorias.json --cases preguntas.json --supersedes pares.json --cache vectores.json
 # En línea: mide el servidor desplegado (clave en MCP_API_KEY), con 3 ejecuciones

@@ -38,7 +38,7 @@ const review = {
   ],
 };
 
-async function fixture(page, { session = true, lastBackup = null } = {}) {
+async function fixture(page, { session = true, lastBackup = null, app = { reranker: "haiku", modelReady: true } } = {}) {
   const calls = { patch: [], post: [], supersede: [], curatorRun: 0, external: [] };
   csp = await watchCsp(page);
   let loggedIn = session;
@@ -69,7 +69,7 @@ async function fixture(page, { session = true, lastBackup = null } = {}) {
     if (p.endsWith("/filters")) return route.fulfill({ json: { projects, types: ["armadilha", "decisao", "fato", "regra"] } });
     if (p.endsWith("/overview")) return route.fulfill({ json: overview });
     if (p === "/dashboard/api/backup") return route.fulfill({ json: { busy: "", current: {}, maxBytes: 1, lastBackup } });
-    if (p.endsWith("/system")) return route.fulfill({ json: { checked: true, ok: true, latencyMs: 42, app: { reranker: "haiku", modelReady: true } } });
+    if (p.endsWith("/system")) return route.fulfill({ json: { checked: true, ok: true, latencyMs: 42, app } });
     if (p.endsWith("/related")) return route.fulfill({ json: { results: memories.slice(3, 6).map((m, i) => ({ ...m, similarity: 0.82 - i * 0.1 })) } });
     if (p.endsWith("/supersede")) return calls.supersede.push({ id: p.split("/")[4], ...JSON.parse(req.postData()) }), route.fulfill({ json: { ok: true } });
     if (p === "/dashboard/api/knowledge" && req.method() === "POST") {
@@ -222,6 +222,16 @@ test("health: queue by kind, keep one duplicate, confirm, curator and system", a
   await expect.poll(() => calls.supersede.at(-1)).toEqual({ id: memories[2].id, supersededBy: memories[0].id });
   await page.locator("#curatorRun").click();
   await expect.poll(() => calls.curatorRun).toBe(1);
+});
+
+test("health: the reranker row says when there is no key and when Haiku's last call failed", async ({ page }) => {
+  const app = { reranker: "off", modelReady: true, haiku: null };
+  await fixture(page, { app });
+  await page.goto("http://app.test/#/saude");
+  await expect(page.locator(".health-side")).toContainText("desligado (sem chave da Anthropic)");
+  Object.assign(app, { reranker: "haiku", haiku: { lastError: "overloaded" } });
+  await page.reload();
+  await expect(page.locator(".health-side .as-badge-warning", { hasText: "Claude Haiku falhou" })).toBeVisible();
 });
 
 test("health: backup warning follows the age of the last backup", async ({ page }) => {

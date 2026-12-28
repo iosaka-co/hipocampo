@@ -145,12 +145,6 @@ test('the reranker reorders candidates and a reranker failure falls back to RRF 
     const fallback = await createRetriever({ pool: db, embed, reranker: broken, log: () => {} })({ query: 'backup', limit: 2 });
     expect(fallback.ranking).toBe('rrf');
     expect(named(fallback.results)[0]).toBe('close');
-    // A cold reranker (first download after deploy) never blocks a search: RRF now, warm-up in background.
-    let loads = 0;
-    const cold = { ready: false, load: async () => { loads++; }, score: async () => { throw new Error('não deveria pontuar'); } };
-    const coldResult = await createRetriever({ pool: db, embed, reranker: cold })({ query: 'backup', limit: 2 });
-    expect(coldResult.ranking).toBe('rrf');
-    expect(loads).toBe(1);
   } finally { await db.close(); }
 });
 

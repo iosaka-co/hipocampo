@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHaikuReranker, voteOrder } from "./haiku.js";
+import { createHaiku, createHaikuReranker, rerankerMode, voteOrder } from "./haiku.js";
 
 const fakeHaiku = (answers) => {
   const calls = [];
@@ -15,6 +15,26 @@ const fakeHaiku = (answers) => {
     },
   };
 };
+
+test("the reranker is Haiku or nothing: no key, off and the removed local model all mean off", () => {
+  const haiku = {};
+  assert.equal(rerankerMode(undefined, haiku), "haiku");
+  assert.equal(rerankerMode("on", haiku), "haiku");
+  for (const setting of ["off", "0", "local", "LOCAL"]) assert.equal(rerankerMode(setting, haiku), "off", setting);
+  for (const setting of [undefined, "on", "local"]) assert.equal(rerankerMode(setting, null), "off", setting);
+});
+
+test("lastError speaks of the latest call only", async () => {
+  let fail = true;
+  const client = { messages: { create: async () => { if (fail) throw new Error("overloaded"); return { content: [{ type: "text", text: "{}" }] }; } } };
+  const haiku = createHaiku({ client });
+  await assert.rejects(haiku.json("s", "u", {}), /overloaded/);
+  assert.equal(haiku.stats.lastError, "overloaded");
+  fail = false;
+  await haiku.json("s", "u", {});
+  assert.equal(haiku.stats.lastError, null);
+  assert.equal(haiku.stats.failures, 1);
+});
 
 test("reranker votes are averaged and a failed vote is ignored", async () => {
   const haiku = fakeHaiku([[10, 4], new Error("timeout"), [6, 4]]);

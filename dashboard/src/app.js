@@ -947,12 +947,13 @@ function systemPanel() {
   const a = s.app || {};
   const o = S.overview || {};
   const missing = Math.max(0, (o.total || 0) - (o.indexed ?? o.total ?? 0));
-  const rerank = typeof a.reranker === "string" ? a.reranker : a.reranker?.mode || (a.reranker ? t("ativo") : "—");
+  const rerank = a.haiku?.lastError ? badge(t("a última chamada ao Claude Haiku falhou"), "warning", { ico: "alert" })
+    : `<span class="mono">${esc(a.reranker === "off" ? (a.haiku ? t("desligado") : t("desligado (sem chave da Anthropic)")) : a.reranker || "—")}</span>`;
   const rows = [
     [t("API de memória"), s.ok ? badge(t("online"), "success", { ico: "check" }) : badge(t("fora do ar"), "danger", { ico: "alert" })],
     [t("Latência"), `<span class="mono">${s.latencyMs != null ? `${s.latencyMs} ms` : "—"}</span>`],
     [t("Modelo de vetores"), `<span>${a.modelReady === false ? t("carregando") : a.modelReady ? t("pronto") : "—"}</span>`],
-    [t("Reranker"), `<span class="mono">${esc(rerank)}</span>`],
+    [t("Reranker"), rerank],
     [t("Trechos pendentes"), `<span class="mono">${o.passages_pending != null ? fmt.format(o.passages_pending) : "—"}</span>`],
     [t("Sem vetor"), `<span class="mono">${fmt.format(missing)}</span>`],
   ];

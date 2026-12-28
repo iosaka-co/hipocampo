@@ -81,15 +81,14 @@ curator.
 
 ## Claude Haiku (optional)
 
-Without a key, everything works with local models. With `ANTHROPIC_API_KEY` set (your
-own key, in the server's `.env`, never in the code), Claude Haiku 5.5 (`src/haiku.js`,
+Without a key, searches answer in RRF order (no score, no rewriting), the hooks suggest no
+memories by themselves and no other model is loaded. With `ANTHROPIC_API_KEY` set (your own key, in the server's `.env`, never in the code), Claude Haiku 5.5 (`src/haiku.js`,
 official `@anthropic-ai/sdk` SDK) does the language work, and the calls are billed to
 your Anthropic account:
 
 - **Reranker:** rereads the top `RERANK_CANDIDATES` (25 by default) in one pass and scores each
-  from 0 to 10. The
-  local reranker is not loaded (this frees about 1 GB of RAM).
-  `RERANKER=local` goes back to bge-reranker and `RERANKER=off` turns it off.
+  from 0 to 10.
+  `RERANKER=off` turns it off.
   Each candidate arrives whole (up to 2,600 characters) and starts with
   `projeto · tipo · título — resumo`, so the model can tell apart projects with similar names.
   The API does not accept `temperature` for these models, so the order varies a little between
@@ -195,19 +194,18 @@ and gives up on a record edited during the computation. The response reports
    with prefixes: "cafe" finds "café" and "backups" finds
    "backup"). Each memory is represented by its best chunk, and the lists (together with
    Haiku's keywords, when they exist) are merged by Reciprocal Rank Fusion (k=60).
-3. **Reranker.** The top candidates are reread together with the question and
-   get their final order. With `ANTHROPIC_API_KEY`, Claude Haiku does the rereading
-   (25 candidates, section above); without the key, a local cross-encoder
-   (bge-reranker-v2-m3) rereads the top 8. If it fails, the RRF order applies.
+3. **Reranker.** With `ANTHROPIC_API_KEY`, Claude Haiku rereads the top candidates together
+   with the question and gives them their final order (25 candidates, section above).
+   Without the key, or if Haiku fails, the RRF order applies.
 4. **Response.** Each result includes the full memory and, in `passage`, the chunk
-   that answered; `rerank_score` is the reranker's score (0 to 1) and `score` is still
+   that answered; `rerank_score` is the reranker's score (0 to 1, absent in RRF order) and `score` is still
    the RRF score. Memories with a status other than `active` do not appear.
 
 Memories that have no chunks yet (right after a deploy, or if the model was down) are
 searched by their full text until indexing finishes. On startup, the server
-loads BGE-M3, builds pending chunks in the background, warms up the reranker
+loads BGE-M3, builds pending chunks in the background
 and checks for pending work every 10 minutes. `/health` shows `chunksPending`,
-`rerankerReady` and `searchStrategy`.
+`searchStrategy` and `haiku.lastError` (the last call's error, empty when it worked).
 
 ### Search variables
 
@@ -215,7 +213,7 @@ and checks for pending work every 10 minutes. `/health` shows `chunksPending`,
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | empty | Turns on Claude Haiku in the reranker, chunk context and the curator. |
 | `MEMORY_LANGUAGE` | `pt` | Language of the memories: `pt`, `es` or `en`. It applies to what Haiku and the curator write, to the text checks (words run together, sentences that go stale) and to the rules the installer gives agents. It is also the language of the MCP instructions and tools (`src/mcp-text.js`) and of the API messages (`src/messages.js`); the dashboard asks for messages in its own language through the `X-Hipocampo-Lang` header. Changing it later does not translate older memories. |
-| `RERANKER` | `on` | `on` uses Haiku when there is a key and the local model when there is not; `local` forces bge-reranker; `off` turns it off (RRF order). |
+| `RERANKER` | `on` | `on` uses Haiku when there is a key; `off` turns it off (RRF order). The old `local` value counts as `off`. |
 | `CONTEXTUAL_CHUNKS` | `on` | `off` turns off Haiku's context sentence in chunks. |
 | `KEY_EXPANSION` | `on` | `off` turns off the keywords and questions Haiku generates for each memory. |
 | `RERANK_VOTES` | `3` | Parallel reranker calls, each with a different candidate order (1 to 5). |
@@ -223,10 +221,7 @@ and checks for pending work every 10 minutes. `/health` shows `chunksPending`,
 | `QUERY_REWRITE` | `on` | `off` turns off rewriting of low-scoring searches (Haiku reranker only). |
 | `QUERY_REWRITE_BELOW` | `0.9` | Score of the best candidate (0 to 1) below which the search is rewritten. |
 | `RERANK_LLM_MODEL` | Haiku model | Model for the reranker only; measure before you change it. |
-| `RERANK_MODEL` | `onnx-community/bge-reranker-v2-m3-ONNX` | Local cross-encoder model. |
-| `RERANK_DTYPE` | `q8` | Quantization of the local model (~570 MB on disk, ~1 GB of RAM). |
-| `RERANK_CANDIDATES` | `25` with Haiku, `16` local | How many candidates the reranker rereads (3 to 50). With the local model, each candidate costs ~250 ms of CPU. |
-| `RERANK_MAX_LENGTH` | `256` | Tokens read per candidate (question + chunk, 128 to 1024). Higher values cost more CPU per candidate. |
+| `RERANK_CANDIDATES` | `25` | How many candidates the reranker rereads (3 to 50). |
 | `RERANK_BUDGET_MS` | `8000` | Maximum reranker time per search. The server measures the cost per candidate and rereads only as many as fit (at least 3); past the limit, it answers in RRF order. `0` removes the limit. The `/api/search` response includes `timings` (embedMs, sqlMs, rerankMs, reranked). |
 
 ### Superseded memories
@@ -274,7 +269,7 @@ appears for a list of real questions (Top 1, Top 3, Top 5, MRR) and how many
 times an outdated version appears before the current one.
 
 ```sh
-# Offline: compares settings with the real models on an in-memory PostgreSQL
+# Offline: compares settings with the real vector model on an in-memory PostgreSQL (no reranker)
 npm install   # includes PGlite, for development only
 node scripts/evaluate.mjs --memories memories.json --cases questions.json --supersedes pairs.json --cache vectors.json
 # Online: measures the deployed server (key in MCP_API_KEY), with 3 runs

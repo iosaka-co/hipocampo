@@ -45,7 +45,7 @@ Use a client that supports **Streamable HTTP**, URL `http://localhost:3001/mcp` 
 - **SessionStart** (also after `/compact` and `/clear`): tells the agent which project it is in and puts the state and the essential memories into the context.
 - **SessionStart, global rules**: in a text of its own, delivers the global rules chosen in the dashboard's **Global rules** screen. Claude Code cuts each hook at 10,000 characters, and with two texts the rules never take room from the project's state.
 - **SubagentStart**: passes the project and the essentials to subagents.
-- **UserPromptSubmit**: on every message, runs the quick search (`fast`, `compact`, `home` = project) and shows up to 3 memories scoring ≥ 0.6 (`KNOWLEDGE_HOOK_MIN_SCORE`), or, with the local reranker, the first result when it leads the second by a wide margin (`KNOWLEDGE_HOOK_MIN_LEAD`, 8), without repeating them in the same session; shows nothing if the server takes more than 4 s.
+- **UserPromptSubmit**: on every message, runs the quick search (`fast`, `compact`, `home` = project) and shows up to 3 memories scoring ≥ 0.6 (`KNOWLEDGE_HOOK_MIN_SCORE`), without repeating them in the same session; shows nothing if the server takes more than 4 s, nor without `ANTHROPIC_API_KEY`, because then the results carry no score.
 - **Stop**: if the session changed files or committed without saving `knowledge_state` with `content`, it asks once to save where the work stopped.
 
 The hooks read the key from the environment variable `KNOWLEDGE_MCP_TOKEN` (never from a file), the address from `KNOWLEDGE_URL` (for Codex and Antigravity the installer writes `--url=` into the command) and the project from a `.knowledge-project` file at the repository root or, without it, from the folder name. Without a key, or with the server down, they do nothing. Tests: `node --test integrations/claude-code/hooks.test.mjs`.
@@ -70,7 +70,7 @@ dashboard → Node API (BGE-M3 embeddings) → PostgreSQL + pgvector
    └──────────────────────────────────────→ reads and backup
 ```
 
-- `app/`: REST API and MCP, local BGE-M3, 1024-dimension vectors, text and vector search merged by RRF, reranker (Claude Haiku with a key, otherwise local) and the daily curator. Details in [app/README.md](../app/README.md).
+- `app/`: REST API and MCP, local BGE-M3, 1024-dimension vectors, text and vector search merged by RRF, reranker (Claude Haiku, only with a key) and the daily curator. Details in [app/README.md](../app/README.md).
 - `dashboard/`: dashboard with the **Memories**, **Health**, **Backup** and **Install** screens. Details in [dashboard/README.md](../dashboard/README.md).
 - `postgres-data`: Docker volume with your memories. It is the essential persistent state.
 - `models-data`: Docker cache of the models; it can be downloaded again.

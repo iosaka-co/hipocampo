@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Retrieval benchmark for the knowledge base.
 //
-// Offline (compares configurations with the real models, on an in-memory PostgreSQL):
+// Offline (compares configurations with the real vector model and no reranker, on an in-memory PostgreSQL):
 //   node scripts/evaluate.mjs --memories memories.json --cases cases.json [--supersedes supersedes.json]
 //        [--cache vectors.json] [--out report.json]
 // Online (measures a running server; key from MCP_API_KEY or KNOWLEDGE_MCP_TOKEN):
@@ -28,7 +28,7 @@ const { values: args } = parseArgs({
   options: {
     memories: { type: "string" }, cases: { type: "string" }, supersedes: { type: "string" },
     cache: { type: "string" }, out: { type: "string" }, url: { type: "string" },
-    limit: { type: "string", default: "10" }, repeat: { type: "string", default: "1" }, "no-keys": { type: "boolean", default: false }, "no-rewrite": { type: "boolean", default: false }, fast: { type: "boolean", default: false }, votes: { type: "string" }, "rewrite-below": { type: "string" }, "rerank-candidates": { type: "string" }, effort: { type: "string" }, only: { type: "string" }, candidates: { type: "string", default: "8" }, "max-length": { type: "string", default: "384" },
+    limit: { type: "string", default: "10" }, repeat: { type: "string", default: "1" }, "no-keys": { type: "boolean", default: false }, "no-rewrite": { type: "boolean", default: false }, fast: { type: "boolean", default: false }, votes: { type: "string" }, "rewrite-below": { type: "string" }, "rerank-candidates": { type: "string" }, effort: { type: "string" }, only: { type: "string" },
   },
 });
 if (!args.cases) throw new Error("Informe --cases.");
@@ -126,14 +126,12 @@ const { PGlite } = await import("@electric-sql/pglite");
 const { vector } = await import("@electric-sql/pglite-pgvector");
 const { ensureSchema } = await import("../src/schema.js");
 const { createEmbedder } = await import("../src/embedding.js");
-const { createReranker } = await import("../src/rerank.js");
 const { createChunkIndexer } = await import("../src/chunk.js");
 const { createRetriever } = await import("../src/retrieval.js");
 const { createQueryCache } = await import("../src/search.js");
 
 env.cacheDir = process.env.TRANSFORMERS_CACHE || path.join(os.homedir(), ".cache", "hipocampo-models");
 const embedder = createEmbedder({ model: process.env.EMBEDDING_MODEL || "Xenova/bge-m3", dtype: process.env.EMBEDDING_DTYPE || "q8" });
-const reranker = createReranker({ model: process.env.RERANK_MODEL || "onnx-community/bge-reranker-v2-m3-ONNX", dtype: process.env.RERANK_DTYPE || "q8", maxLength: Number(args["max-length"]) });
 
 // Embeddings are deterministic; caching them makes repeated benchmark runs fast.
 const vectorCache = args.cache && fs.existsSync(args.cache) ? JSON.parse(fs.readFileSync(args.cache, "utf8")) : {};
@@ -197,25 +195,20 @@ async function legacySearch(query) {
   return rows.map((r) => r.id);
 }
 
-const passages = createRetriever({ pool: db, embed, reranker: null });
-const reranked = createRetriever({ pool: db, embed, reranker, candidates: Number(args.candidates), waitForReranker: true });
+// The reranker calls the API: measure it on a running server (--url).
+const passages = createRetriever({ pool: db, embed });
 const only = args.only ? args.only.split(",") : null;
 const reports = [];
 const want = (key) => !only || only.includes(key);
 if (want("legacy")) reports.push(await runCases("1. atual (memória inteira)", legacySearch));
 if (want("passages")) reports.push(await runCases("2. + trechos e sem acento", async (q) => (await passages({ query: q, limit: LIMIT })).results.map((r) => r.id)));
-if (want("rerank")) {
-  console.log("Carregando o reranker (o primeiro download leva alguns minutos)…");
-  await reranker.load(); // Load time is excluded from the per-query timing, as in production.
-  reports.push(await runCases(`3. + reranker (${args.candidates} cand., ${args["max-length"]} tokens)`, async (q) => (await reranked({ query: q, limit: LIMIT })).results.map((r) => r.id)));
-}
 if (want("supersede") && args.supersedes) {
   const pairs = JSON.parse(fs.readFileSync(args.supersedes, "utf8"));
   // A memory can be overtaken by several newer ones; the most recent successor wins.
   for (const { old, new: next } of pairs) {
     await db.query("UPDATE knowledge_entries SET status = 'superseded', superseded_by = $2 WHERE id = $1", [old, next]);
   }
-  reports.push(await runCases("4. + substituídas fora da busca", async (q) => (await reranked({ query: q, limit: LIMIT })).results.map((r) => r.id)));
+  reports.push(await runCases("3. + substituídas fora da busca", async (q) => (await passages({ query: q, limit: LIMIT })).results.map((r) => r.id)));
 }
 printReport(reports);
 const misses = reports.at(-1).rows.filter((r) => r.rank === 0 || r.rank > 3);

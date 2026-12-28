@@ -64,22 +64,20 @@ for (const started = Date.now(); !found && Date.now() - started < 20 * 60000;) {
 }
 check(found, "search finds the memory");
 
-step("Local reranker (no ANTHROPIC_API_KEY: bge-reranker-v2-m3 on this machine)");
-const details = (await json(`${APP}/health`, { headers: KEY })).body;
-if (!env.ANTHROPIC_API_KEY) check(details.reranker === "local" && /bge-reranker-v2-m3/.test(details.rerankerModel), "without a key the reranker is the local model");
+step(`Search order (${env.ANTHROPIC_API_KEY ? "Claude Haiku" : "no ANTHROPIC_API_KEY: RRF, and no second model"})`);
 // The reranker only reorders two or more results, so a second fictional memory joins the first.
 const second = await post(`${APP}/api/knowledge`, {
   project: "smoke-test", type: "fato", title: "Smoke test: the ferry to the test island",
   content: `Fictional memory written by scripts/smoke.mjs on ${stamp}: the ferry to the test island leaves at seven and carries the paint for the lighthouse door.`,
 }, KEY);
 check(second.body.id, "a second memory written");
-let reranked = false;
-for (const started = Date.now(); !reranked && Date.now() - started < 10 * 60000;) {
-  const r = await post(`${APP}/api/search`, { query: "lighthouse door paint", project: "smoke-test" }, KEY, 10 * 60000).catch(() => ({ body: {} }));
-  reranked = r.body.strategy === "rrf+rerank" && typeof r.body.results?.[0]?.rerank_score === "number";
-  if (!reranked) { console.log(`  not reranked yet (${r.body.strategy}, ${r.body.results?.length} results), trying again in 15 s`); await new Promise((res) => setTimeout(res, 15000)); }
+const details = (await json(`${APP}/health`, { headers: KEY })).body;
+const ordered = (await post(`${APP}/api/search`, { query: "lighthouse door paint", project: "smoke-test" })).body;
+if (env.ANTHROPIC_API_KEY) check(ordered.strategy === "rrf+rerank" && typeof ordered.results?.[0]?.rerank_score === "number", "search results carry a reranker score");
+else {
+  check(details.reranker === "off" && details.rerankerModel === null && details.haiku === null, "without a key the reranker is off");
+  check(ordered.strategy === "rrf" && ordered.results?.length === 2, "without a key searches answer in RRF order");
 }
-check(reranked, "search results carry a reranker score");
 
 step("MCP over Streamable HTTP (what Claude Code, Codex and Antigravity use)");
 const MCP_HEADERS = { ...KEY, Accept: "application/json, text/event-stream" };

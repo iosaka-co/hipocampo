@@ -11,12 +11,11 @@ import { createKnowledgeUpdater, createVectorRepair, createSupersede, publicColu
 import { ensureSchema } from "./schema.js";
 import { createEmbedder } from "./embedding.js";
 import { createChunkIndexer } from "./chunk.js";
-import { createReranker } from "./rerank.js";
 import { createRetriever } from "./retrieval.js";
 import { createMemory, MemoryError } from "./memory.js";
 import { MODE_TAGS } from "./rules.js";
 import { createCurator, createLlm } from "./curator.js";
-import { createHaiku, createHaikuReranker, createContextualizer, createQueryRewriter } from "./haiku.js";
+import { createHaiku, createHaikuReranker, createContextualizer, createQueryRewriter, rerankerMode } from "./haiku.js";
 import { TYPES, TYPE_NAMES, normalizeType, lintMemory, projectSlug, parseProjectAliases, folderProject } from "./quality.js";
 import { compactResult } from "./search.js";
 import { createLinks, isIdOrPrefix } from "./links.js";
@@ -33,14 +32,13 @@ const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "Xenova/bge-m3";
 const EMBEDDING_DTYPE = process.env.EMBEDDING_DTYPE || "q8";
 const EMBEDDING_DIM = 1024;
 // Claude Haiku 5.5 (haiku.js) does the language work when ANTHROPIC_API_KEY is set: reranking,
-// passage context and curation. Without the key the server falls back to the local models.
+// passage context and curation. Without the key none of that runs: searches answer in RRF order.
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || "";
 const haiku = createHaiku({ apiKey: ANTHROPIC_API_KEY });
 const off = (value) => ["0", "false", "off", "no"].includes(String(value).toLowerCase());
-// RERANKER: "haiku" (default with a key), "local" (bge-reranker on this CPU) or "off".
-const RERANKER_MODE = off(process.env.RERANKER ?? "on") ? "off"
-  : String(process.env.RERANKER || "").toLowerCase() === "local" || !haiku ? "local" : "haiku";
-const RERANKER_ENABLED = RERANKER_MODE !== "off";
+const RERANKER_MODE = rerankerMode(process.env.RERANKER, haiku);
+if (!haiku) console.log("No ANTHROPIC_API_KEY: searches answer in RRF order, without scores, so the hooks suggest no memories by themselves.");
+if (String(process.env.RERANKER).toLowerCase() === "local") console.log("RERANKER=local no longer exists: the reranker is off.");
 const CONTEXTUAL_CHUNKS = Boolean(haiku) && !off(process.env.CONTEXTUAL_CHUNKS ?? "on");
 // KEY_EXPANSION: the model writes keywords, synonyms and questions for each memory (keys.js).
 const KEY_EXPANSION = Boolean(haiku) && !off(process.env.KEY_EXPANSION ?? "on");
@@ -48,12 +46,8 @@ const KEY_EXPANSION = Boolean(haiku) && !off(process.env.KEY_EXPANSION ?? "on");
 // RERANK_VOTES asks it N times in parallel and averages, for a steadier order (costs N times more).
 const RERANK_LLM_MODEL = process.env.RERANK_LLM_MODEL || haiku?.model;
 const RERANK_VOTES = Math.max(1, Math.min(Math.floor(Number(process.env.RERANK_VOTES) || 3), 5));
-const RERANK_MODEL = RERANKER_MODE === "haiku" ? RERANK_LLM_MODEL : process.env.RERANK_MODEL || "onnx-community/bge-reranker-v2-m3-ONNX";
-const RERANK_DTYPE = process.env.RERANK_DTYPE || "q8";
-// Haiku rereads many candidates in one call; the local cross-encoder pays per candidate.
-const RERANK_CANDIDATES = Math.max(3, Math.min(Number(process.env.RERANK_CANDIDATES) || (RERANKER_MODE === "haiku" ? 25 : 16), 50));
-const RERANK_MAX_LENGTH = Math.max(128, Math.min(Number(process.env.RERANK_MAX_LENGTH) || 256, 1024));
-// Past this budget a search answers in RRF order instead of waiting for a slow CPU (0 = no limit).
+const RERANK_CANDIDATES = Math.max(3, Math.min(Number(process.env.RERANK_CANDIDATES) || 25, 50));
+// Past this budget a search answers in RRF order instead of waiting for a slow API (0 = no limit).
 const RERANK_BUDGET_MS = Math.max(0, Number(process.env.RERANK_BUDGET_MS ?? 8000) || 0);
 // QUERY_REWRITE: when the reranker's best score stays below QUERY_REWRITE_BELOW (0 to 1), Haiku
 // writes other phrasings of the question and the search reads their candidates too (retrieval.js).
@@ -189,11 +183,10 @@ function queueChunks(id) {
     .catch(error => console.error(`Keywords of ${id} left pending:`, error instanceof Error ? error.message : error));
   return chunkQueue;
 }
-const reranker = RERANKER_MODE === "haiku" ? createHaikuReranker({ haiku, model: RERANK_LLM_MODEL, votes: RERANK_VOTES, effort: process.env.RERANK_EFFORT || "medium" })
-  : RERANKER_MODE === "local" ? createReranker({ model: RERANK_MODEL, dtype: RERANK_DTYPE, maxLength: RERANK_MAX_LENGTH }) : null;
+const reranker = RERANKER_MODE === "haiku" ? createHaikuReranker({ haiku, model: RERANK_LLM_MODEL, votes: RERANK_VOTES, effort: process.env.RERANK_EFFORT || "medium" }) : null;
 const search = createRetriever({
   pool, embed, reranker, candidates: RERANK_CANDIDATES, rerankBudgetMs: RERANK_BUDGET_MS,
-  rewriter: QUERY_REWRITE ? createQueryRewriter({ haiku }) : null, rewriteBelow: QUERY_REWRITE_BELOW, lead: RERANKER_MODE === "local",
+  rewriter: QUERY_REWRITE ? createQueryRewriter({ haiku }) : null, rewriteBelow: QUERY_REWRITE_BELOW,
 });
 const supersede = createSupersede({ pool });
 
@@ -507,14 +500,12 @@ app.get("/health", async (req, res) => {
       keyExpansion: KEY_EXPANSION,
       keysPending,
       queryRewrite: QUERY_REWRITE ? { below: QUERY_REWRITE_BELOW } : false,
-      rerankerModel: reranker ? RERANK_MODEL : null,
+      rerankerModel: reranker ? RERANK_LLM_MODEL : null,
       reranker: RERANKER_MODE,
       contextualChunks: CONTEXTUAL_CHUNKS,
       haiku: haiku ? { model: haiku.model, calls: haiku.stats.calls, failures: haiku.stats.failures, inputTokens: haiku.stats.inputTokens, outputTokens: haiku.stats.outputTokens, lastError: haiku.stats.lastError } : null,
-      rerankerReady: reranker ? reranker.ready : false,
       rerankCandidates: RERANK_CANDIDATES,
       rerankVotes: RERANKER_MODE === "haiku" ? RERANK_VOTES : null,
-      rerankMaxLength: RERANK_MAX_LENGTH,
       rerankBudgetMs: RERANK_BUDGET_MS,
       curator: CURATOR_ENABLED ? { hour: CURATOR_HOUR, llm: haiku ? haiku.model : CURATOR_LLM_URL || null, running: curator.running } : "off",
       embeddingModel: EMBEDDING_MODEL,
@@ -754,7 +745,7 @@ httpServer.keepAliveTimeout = 65_000;
 httpServer.headersTimeout = 66_000;
 
 // Background maintenance: build passages for existing memories (first run after upgrading,
-// or after the model was unavailable), then keep the reranker warm for the first search.
+// or after the model was unavailable).
 let backfilling = false;
 async function backfillPassages() {
   if (backfilling) return;
@@ -782,7 +773,6 @@ getExtractor()
   .then(async () => {
     console.log("BGE-M3 pronto para embeddings.");
     await backfillPassages();
-    if (reranker) await reranker.load().then(() => console.log("Reranker ready."));
   })
   .catch((error) => console.error("Failed to load models:", error));
 setInterval(() => { if (embedder.ready) backfillPassages(); }, 10 * 60 * 1000).unref();

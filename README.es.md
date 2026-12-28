@@ -19,21 +19,21 @@ Cada instalación empieza vacía y genera sus propias contraseñas. Este reposit
 
 ## Qué tan bien encuentra las memorias
 
-En cada push, el CI instala Hipocampo desde cero y graba 101 memorias ficticias en inglés, portugués y español: una tienda en línea y su código, una panadería, una huerta comunitaria, un club de astronomía y, en un segundo proyecto, una clínica dental con temas parecidos. Después hace 201 preguntas escritas con palabras distintas de las memorias y comprueba si la memoria correcta aparece entre los tres primeros resultados. 25 de las preguntas no tienen respuesta en ninguna memoria, para comprobar que los hooks se quedan en silencio. Esta ronda usó el reranker local, sin clave de Claude Haiku:
+En cada push, el CI instala Hipocampo desde cero y graba 101 memorias ficticias en inglés, portugués y español: una tienda en línea y su código, una panadería, una huerta comunitaria, un club de astronomía y, en un segundo proyecto, una clínica dental con temas parecidos. Después hace 201 preguntas escritas con palabras distintas de las memorias y comprueba si la memoria correcta aparece entre los tres primeros resultados. 25 de las preguntas no tienen respuesta en ninguna memoria, para comprobar que los hooks se quedan en silencio. Estos son los números sin clave de Claude Haiku, cuando nada vuelve a leer los resultados:
 
 | Tipo de pregunta | Preguntas | Primer resultado | Top 3 |
 |---|---:|---:|---:|
-| Mismo sentido, otras palabras | 53 | 89% | 92% |
+| Mismo sentido, otras palabras | 53 | 72% | 94% |
 | Un detalle del texto | 18 | 94% | 94% |
 | Solo algunas palabras clave | 15 | 100% | 100% |
-| Un identificador del código, como `ERR_STOCK_LOCK` | 20 | 100% | 100% |
+| Un identificador del código, como `ERR_STOCK_LOCK` | 20 | 90% | 100% |
 | Memoria actual, no la que reemplazó | 11 | 100% | 100% |
-| Pregunta en otro idioma | 33 | 82% | 88% |
+| Pregunta en otro idioma | 33 | 39% | 64% |
 | Sin acentos | 11 | 100% | 100% |
-| Otro proyecto trata el mismo tema | 15 | 93% | 100% |
-| **Todas con respuesta** | **176** | **92%** | **95%** |
+| Otro proyecto trata el mismo tema | 15 | 87% | 93% |
+| **Todas con respuesta** | **176** | **77%** | **90%** |
 
-Con 176 preguntas, el acierto real en el top 3 está entre 91% y 97% (intervalo de confianza del 95%). Una memoria reemplazada nunca salió primera. En las 25 preguntas sin respuesta, los hooks (nota 0,6 o más) se quedaron en silencio 21 veces y, en las que tienen respuesta, mostraron la memoria correcta en el 60%. El punto débil es la pregunta en un idioma para una memoria escrita en otro. Las preguntas y las memorias están en [scripts/search-quality.json](scripts/search-quality.json). Para medirlo en tu computadora, ejecuta `node scripts/search-quality.mjs` en una instalación desechable, porque graba las memorias ficticias en la base de datos.
+Con 176 preguntas, el acierto real en el top 3 está entre 85% y 94% (intervalo de confianza del 95%). Una memoria reemplazada nunca salió primera. Sin clave los resultados no tienen nota, así que los hooks se quedan en silencio en todas las preguntas y el agente tiene que buscar. El punto débil es la pregunta en un idioma para una memoria escrita en otro. Las preguntas y las memorias están en [scripts/search-quality.json](scripts/search-quality.json). Para medirlo en tu computadora, ejecuta `node scripts/search-quality.mjs` en una instalación desechable, porque graba las memorias ficticias en la base de datos.
 
 ## Instalar en tu computadora
 
@@ -62,7 +62,7 @@ En la pestaña **Instalación** del panel, usa **Copiar petición** y pega el te
 
 ## Claude Haiku (opcional)
 
-Sin ninguna clave, todo funciona con modelos locales: la búsqueda se reordena con bge-reranker-v2-m3 y el curador hace solo el mantenimiento que no depende de un modelo.
+Sin ninguna clave, nada sale de tu servidor: la búsqueda compara sentido y palabras con el modelo local BGE-M3 y responde en ese orden, los hooks entregan las reglas y el estado del proyecto pero no sugieren memorias en cada mensaje, y el curador hace solo el mantenimiento que no depende de un modelo.
 
 Con tu propia clave de Anthropic en `ANTHROPIC_API_KEY` del `.env`, Claude Haiku reordena las búsquedas, escribe el contexto y las palabras clave de cada memoria, reescribe búsquedas débiles y divide memorias grandes en el curador. La búsqueda es más precisa, pero:
 

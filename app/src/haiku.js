@@ -40,7 +40,9 @@ export function createHaiku({ apiKey, model = HAIKU_MODEL, client = null, log = 
       if (response.stop_reason === "max_tokens") throw new Error("Haiku hit the token limit before finishing");
       // Thinking blocks may come first: read the text blocks only.
       const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-      return JSON.parse(text);
+      const answer = JSON.parse(text);
+      stats.lastError = null; // Only the latest call counts: the dashboard warns while it is set.
+      return answer;
     } catch (error) {
       stats.failures++;
       stats.lastError = error instanceof Error ? error.message : String(error);
@@ -88,8 +90,11 @@ Avalie todos os candidatos, pelo número de cada um.`;
 // Searches by an agent at work (home): a question that names no project is about that project.
 export const homeNote = (home) => `A pergunta foi feita por um agente que trabalha no projeto ${home}. Se ela não nomeia outro projeto, refere-se a ${home} ou a algo geral (project global): candidatos de outro projeto não respondem a ela, salvo quando tratam de algo que vale para todos. Uma palavra comum que lembra o nome de outro projeto (rag, painel, sistema) não nomeia esse projeto.\n`;
 
-// Drop-in replacement for the local cross-encoder (rerank.js): same { load, score, ready } surface,
-// scores in [0, 1] in the order of the documents. The API has no temperature for these models,
+// RERANKER=local (a second model on this CPU, removed in 1.3.0) counts as off: whoever set it did
+// not choose to send searches to the API.
+export const rerankerMode = (setting, haiku) => haiku && !["0", "false", "off", "no", "local"].includes(String(setting ?? "on").toLowerCase()) ? "haiku" : "off";
+
+// Scores in [0, 1] in the order of the documents. The API has no temperature for these models,
 // so repeated runs differ a little, and a long list carries position bias. `votes` > 1 asks in
 // parallel, each vote reading the candidates in a different order, and averages the scores
 // (Korikov et al., EMNLP 2025); failed votes are ignored while at least one answers.
@@ -116,9 +121,7 @@ export function createHaikuReranker({ haiku, model = haiku?.model, votes = 1, ma
     return scores;
   };
   return {
-    ready: true,
     model,
-    load: async () => {},
     // options.votes overrides the vote count for one search (benchmarks compare settings this way).
     async score(query, documents, { votes: wanted, home, effort: wantedEffort } = {}) {
       if (!documents.length) return [];

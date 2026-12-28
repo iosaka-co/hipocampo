@@ -45,7 +45,7 @@ Use um cliente compatível com **Streamable HTTP**, URL `http://localhost:3001/m
 - **SessionStart** (também depois de `/compact` e `/clear`): diz ao agente qual é o projeto dele e coloca o estado e as memórias essenciais no contexto.
 - **SessionStart, regras globais**: num texto separado, entrega as regras globais escolhidas na tela **Regras globais** do painel. O Claude Code corta cada hook em 10.000 caracteres, e com dois textos as regras nunca tiram o espaço do estado do projeto.
 - **SubagentStart**: passa o projeto e os essenciais aos subagentes.
-- **UserPromptSubmit**: a cada mensagem, faz a busca rápida (`fast`, `compact`, `home` = projeto) e mostra até 3 memórias com nota ≥ 0,6 (`KNOWLEDGE_HOOK_MIN_SCORE`) ou, com o reranker local, o primeiro resultado quando ele fica muito à frente do segundo (`KNOWLEDGE_HOOK_MIN_LEAD`, 8), sem repetir na mesma sessão; não mostra nada se o servidor passar de 4 s.
+- **UserPromptSubmit**: a cada mensagem, faz a busca rápida (`fast`, `compact`, `home` = projeto) e mostra até 3 memórias com nota ≥ 0,6 (`KNOWLEDGE_HOOK_MIN_SCORE`), sem repetir na mesma sessão; não mostra nada se o servidor passar de 4 s nem sem `ANTHROPIC_API_KEY`, porque aí os resultados não têm nota.
 - **Stop**: se a sessão mudou arquivos ou fez commit sem gravar `knowledge_state` com `content`, pede uma vez para gravar onde parou.
 
 Os hooks leem a chave da variável de ambiente `KNOWLEDGE_MCP_TOKEN` (nunca de arquivo), o endereço de `KNOWLEDGE_URL` (no Codex e no Antigravity o instalador grava `--url=` no comando) e o projeto de um arquivo `.knowledge-project` na raiz do repositório ou, sem ele, do nome da pasta. Sem chave ou com o servidor fora, não fazem nada. Testes: `node --test integrations/claude-code/hooks.test.mjs`.
@@ -70,7 +70,7 @@ painel → API Node (embeddings BGE-M3) → PostgreSQL + pgvector
    └─────────────────────────────────→ leituras e backup
 ```
 
-- `app/`: API REST e MCP, BGE-M3 local, vetores de 1024 dimensões, busca textual e vetorial por RRF, reranker (Claude Haiku 5.5 com chave, senão local) e curador diário. Detalhes em [app/README.pt-BR.md](../app/README.pt-BR.md).
+- `app/`: API REST e MCP, BGE-M3 local, vetores de 1024 dimensões, busca textual e vetorial por RRF, reranker (Claude Haiku 5.5, só com chave) e curador diário. Detalhes em [app/README.pt-BR.md](../app/README.pt-BR.md).
 - `dashboard/`: painel com as telas **Memórias**, **Saúde**, **Backup** e **Instalação**. Detalhes em [dashboard/README.pt-BR.md](../dashboard/README.pt-BR.md).
 - `postgres-data`: volume Docker com suas memórias. É o estado persistente essencial.
 - `models-data`: cache Docker dos modelos; pode ser baixado novamente.
