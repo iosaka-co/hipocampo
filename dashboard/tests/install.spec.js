@@ -23,7 +23,7 @@ async function fixture(page, { url = "https://rag.example.test", clipboard = tru
     if (p.endsWith("/filters")) return route.fulfill({ json: { projects: [], types: [] } });
     if (p.endsWith("/overview")) return route.fulfill({ json: { total: 0, active: 0, projects: 0, recent: [], byProject: [] } });
     if (p.endsWith("/system")) return route.fulfill({ json: { checked: true, ok: true, latencyMs: 40, app: { modelReady: true } } });
-    if (p === "/dashboard/api/knowledge") return route.fulfill({ json: { items: [], total: 0 } });
+    if (p === "/dashboard/api/hipocampo") return route.fulfill({ json: { items: [], total: 0 } });
     if (p === "/dashboard/api/install") return route.fulfill({ json: { url } });
     if (p === "/dashboard/api/install/key") return calls.key++, route.fulfill({ json: { key: "chave-ficticia-123" } });
     return route.fulfill({ status: 404, json: { error: "not mocked" } });

@@ -2,7 +2,7 @@ import { msg } from "./messages.js";
 import { MEMORY_LANGUAGE } from "./lang.js";
 
 // The global rules sheet: the text every session starts with, whatever the project. The hook
-// (knowledge-rules.mjs) delivers it and the dashboard shows it, so what is on screen is what agents read.
+// (hipocampo-rules.mjs) delivers it and the dashboard shows it, so what is on screen is what agents read.
 // Claude Code caps each hook text at 10,000 characters: past that the agent gets only a short preview.
 export const LIMIT = 9900;
 // How each rule travels is a tag on the memory; without one it stays in search only.

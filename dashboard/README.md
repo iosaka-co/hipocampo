@@ -118,7 +118,7 @@ Test screenshots use fictional data and carry an `AMOSTRA · dados fictícios` (
 
 - PORT=3000
 - DATABASE_URL=the same connection as the Hipocampo server
-- KNOWLEDGE_SERVER_URL=http://app:3000 (if the existing service is called `app` in the same project)
+- HIPOCAMPO_SERVER_URL=http://app:3000 (if the existing service is called `app` in the same project)
 - MCP_API_KEY=the same key the Hipocampo server already uses
 - DASHBOARD_PASSWORD=a password just for the dashboard
 - TZ=UTC (optional; time zone for the daily activity and the backup file names, as an IANA name such as America/Mexico_City; UTC if invalid)

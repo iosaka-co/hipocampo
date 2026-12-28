@@ -33,7 +33,7 @@ async function fixture(page, { validate = "ok", restore = "ok" } = {}) {
     if (p.endsWith("/filters")) return route.fulfill({ json: { projects: ["hipocampo"], types: ["fato"] } });
     if (p.endsWith("/overview")) return route.fulfill({ json: { total: 975, active: 812, projects: 9, recent: [], byProject: [] } });
     if (p.endsWith("/system")) return route.fulfill({ json: { checked: true, ok: true, latencyMs: 40, app: { modelReady: true } } });
-    if (p === "/dashboard/api/knowledge") return route.fulfill({ json: { items: [], total: 0 } });
+    if (p === "/dashboard/api/hipocampo") return route.fulfill({ json: { items: [], total: 0 } });
     if (p === "/dashboard/api/backup/export") {
       if (req.method() !== "POST") return route.fulfill({ status: 404, body: "" });
       calls.exports++;

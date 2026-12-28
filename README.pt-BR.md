@@ -23,17 +23,17 @@ A cada push, o CI instala o Hipocampo do zero e grava 101 memórias fictícias e
 
 | Tipo de pergunta | Perguntas | Primeiro resultado | Top 3 |
 |---|---:|---:|---:|
-| Mesmo sentido, outras palavras | 53 | 72% | 94% |
-| Um detalhe do texto | 18 | 94% | 94% |
+| Mesmo sentido, outras palavras | 53 | 77% | 92% |
+| Um detalhe do texto | 18 | 83% | 94% |
 | Só algumas palavras-chave | 15 | 100% | 100% |
-| Um identificador do código, como `ERR_STOCK_LOCK` | 20 | 90% | 100% |
+| Um identificador do código, como `ERR_STOCK_LOCK` | 20 | 80% | 100% |
 | Memória atual, não a que ela substituiu | 11 | 100% | 100% |
 | Pergunta em outro idioma | 33 | 39% | 64% |
 | Sem acentos | 11 | 100% | 100% |
 | Outro projeto trata do mesmo assunto | 15 | 87% | 93% |
 | **Todas com resposta** | **176** | **77%** | **90%** |
 
-Com 176 perguntas, o acerto real no top 3 fica entre 85% e 94% (intervalo de confiança de 95%). Uma memória substituída nunca veio em primeiro. Sem chave os resultados não têm nota, então os hooks ficam em silêncio em todas as perguntas e o agente precisa buscar. O ponto fraco é a pergunta num idioma para uma memória escrita em outro. As perguntas e as memórias estão em [scripts/search-quality.json](scripts/search-quality.json). Para medir no seu computador, rode `node scripts/search-quality.mjs` numa instalação descartável, porque ele grava as memórias fictícias no banco.
+Com 176 perguntas, o acerto real no top 3 fica entre 84% e 93% (intervalo de confiança de 95%). Uma memória substituída nunca veio em primeiro. Sem chave os resultados não têm nota, então os hooks ficam em silêncio em todas as perguntas e o agente precisa buscar. O ponto fraco é a pergunta num idioma para uma memória escrita em outro. As perguntas e as memórias estão em [scripts/search-quality.json](scripts/search-quality.json). Para medir no seu computador, rode `node scripts/search-quality.mjs` numa instalação descartável, porque ele grava as memórias fictícias no banco.
 
 ## Instalar no seu computador
 

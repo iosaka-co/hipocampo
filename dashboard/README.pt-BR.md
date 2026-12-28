@@ -118,7 +118,7 @@ Os prints dos testes usam dados fictícios e levam uma faixa "AMOSTRA · dados f
 
 - PORT=3000
 - DATABASE_URL=mesma conexão do servidor do Hipocampo
-- KNOWLEDGE_SERVER_URL=http://app:3000 (se o serviço atual se chama `app` no mesmo projeto)
+- HIPOCAMPO_SERVER_URL=http://app:3000 (se o serviço atual se chama `app` no mesmo projeto)
 - MCP_API_KEY=mesma chave já usada pelo servidor do Hipocampo
 - DASHBOARD_PASSWORD=senha exclusiva do painel
 - TZ=UTC (opcional; fuso da atividade diária e do nome dos backups, em nome IANA como America/Mexico_City; UTC se inválido)

@@ -7,7 +7,7 @@ import { env } from "@huggingface/transformers";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
-import { createKnowledgeUpdater, createVectorRepair, createSupersede, publicColumns, isDay } from "./update.js";
+import { createUpdater, createVectorRepair, createSupersede, publicColumns, isDay } from "./update.js";
 import { ensureSchema } from "./schema.js";
 import { createEmbedder } from "./embedding.js";
 import { createChunkIndexer } from "./chunk.js";
@@ -23,6 +23,7 @@ import { createKeyExpander, createKeyIndexer } from "./keys.js";
 import { MEMORY_LANGUAGE } from "./lang.js";
 import { msg, languageFromRequest } from "./messages.js";
 import { MCP_TEXT } from "./mcp-text.js";
+import { createOldNames } from "./old-names.js";
 const { Pool } = pg;
 
 const PORT = Number(process.env.PORT || 3000);
@@ -115,7 +116,7 @@ const links = createLinks({ pool });
 
 // Explicit links (citations by id and supersede chains) first, then embedding neighbours.
 // Every row keeps the old fields (similarity included) and says why it is related.
-async function relatedKnowledge({ id: given, limit = 6, project: rawProject }) {
+async function relatedMemories({ id: given, limit = 6, project: rawProject }) {
   const project = slug(rawProject);
   const id = await links.resolveId(given);
   if (!id) return [];
@@ -123,7 +124,7 @@ async function relatedKnowledge({ id: given, limit = 6, project: rawProject }) {
   const source = (await pool.query("SELECT id, content FROM knowledge_entries WHERE id = $1", [id])).rows[0];
   if (!source) return [];
   const explicit = ((await links.linksOf([source])).get(id) || []).filter((l) => !project || l.project === project);
-  const neighbours = await similarKnowledge({ id, limit: max, project });
+  const neighbours = await similarMemories({ id, limit: max, project });
   const sims = explicit.length
     ? new Map((await pool.query(
         `SELECT k.id, 1 - (k.embedding <=> s.embedding) AS similarity FROM knowledge_entries s JOIN knowledge_entries k ON k.id = ANY($2::uuid[])
@@ -136,7 +137,7 @@ async function relatedKnowledge({ id: given, limit = 6, project: rawProject }) {
   ].slice(0, Math.max(max, explicit.length));
 }
 
-async function similarKnowledge({ id, limit = 6, project }) {
+async function similarMemories({ id, limit = 6, project }) {
   const params = [id, Math.max(1, Math.min(Math.floor(Number(limit) || 6), 20))];
   let filter = "";
   if (project) { params.push(project); filter = `AND k.project = $${params.length}`; }
@@ -152,7 +153,7 @@ async function similarKnowledge({ id, limit = 6, project }) {
 }
 
 // Accepts the full id or its first 8+ characters (memories cite each other as "decisão 0cf115d0").
-async function getKnowledge(given, { withLinks = false } = {}) {
+async function getMemory(given, { withLinks = false } = {}) {
   const id = await links.resolveId(given);
   if (!id) return null;
   const result = await pool.query(
@@ -190,10 +191,10 @@ const search = createRetriever({
 });
 const supersede = createSupersede({ pool });
 
-const updateKnowledgeRecord = createKnowledgeUpdater({ pool, embed });
+const updateRecord = createUpdater({ pool, embed });
 // Fields that appear in the passage header (see chunk.js) also require rebuilding passages.
 const HEADER_FIELDS = ["title", "content", "summary", "tags", "type", "project"];
-async function updateKnowledge(id, patch, options) {
+async function updateMemory(id, patch, options) {
   if (patch.type !== undefined) {
     const type = normalizeType(patch.type);
     if (!type) throw new MemoryError(msg("write.unknown_type", { type: patch.type, types: TYPE_NAMES.join(", ") }));
@@ -204,15 +205,15 @@ async function updateKnowledge(id, patch, options) {
     const errors = lintMemory({ title: patch.title || "", content: patch.content, type: patch.type }).filter((p) => p.level === "error");
     if (errors.length) throw new MemoryError(errors.map((p) => p.message).join(" "), 422);
   }
-  const row = await updateKnowledgeRecord(id, patch, options);
+  const row = await updateRecord(id, patch, options);
   if (row && HEADER_FIELDS.some((key) => patch[key] !== undefined)) queueChunks(id);
   // Warnings describe the record as it is now, so the agent can fix the rest in the same turn.
   return row ? { ...row, warnings: lintMemory(row).filter((p) => p.level === "warning") } : row;
 }
-const memory = createMemory({ pool, embed, updateKnowledge, supersede, onTextChange: queueChunks, slug: (p) => slug(p) || "" });
-const writeKnowledge = (input, options) => memory.write(input, options);
+const memory = createMemory({ pool, embed, updateMemory, supersede, onTextChange: queueChunks, slug: (p) => slug(p) || "" });
+const writeMemory = (input, options) => memory.write(input, options);
 const curator = createCurator({
-  pool, memory, updateKnowledge, supersede,
+  pool, memory, updateMemory, supersede,
   llm: !CURATOR_ENABLED ? null : haiku || (CURATOR_LLM_URL ? createLlm({ url: CURATOR_LLM_URL }) : null),
   maxTasks: CURATOR_MAX_TASKS, maxMinutes: CURATOR_MAX_MINUTES,
 });
@@ -221,7 +222,7 @@ const noteRetrieved = (ids) => memory.markRetrieved(ids).catch((error) => consol
 const embedMissing = createVectorRepair({ pool, embed });
 
 // Browsing without a query: agents resume a project by its latest or most important records.
-async function listKnowledge({ project: rawProject, type, status = "active", order = "updated", limit = 20, offset = 0 }) {
+async function listMemories({ project: rawProject, type, status = "active", order = "updated", limit = 20, offset = 0 }) {
   const project = slug(rawProject);
   const params = [];
   const where = [];
@@ -373,8 +374,8 @@ function buildMcpServer() {
   }, { instructions: MCP_INSTRUCTIONS });
 
   server.tool(
-    "knowledge_search",
-    M.tools.knowledge_search,
+    "hipocampo_search",
+    M.tools.hipocampo_search,
     {
       query: z.string().trim().min(2).max(2000),
       home: z.string().optional().describe(M.fields.home),
@@ -389,19 +390,19 @@ function buildMcpServer() {
   );
 
   server.tool(
-    "knowledge_get",
-    M.tools.knowledge_get,
+    "hipocampo_get",
+    M.tools.hipocampo_get,
     { id: z.string().trim().refine(isIdOrPrefix, { error: () => msg("error.id_format") }) },
     async ({ id }) => toolCall(async () => {
-      const row = await getKnowledge(id, { withLinks: true });
+      const row = await getMemory(id, { withLinks: true });
       if (row) { noteRetrieved([row.id]); noteOpened(row.id); }
       return row ?? { error: "not_found" };
     })
   );
 
   server.tool(
-    "knowledge_list",
-    M.tools.knowledge_list,
+    "hipocampo_list",
+    M.tools.hipocampo_list,
     {
       project: z.string().optional(),
       type: z.string().optional(),
@@ -410,23 +411,23 @@ function buildMcpServer() {
       limit: z.number().int().min(1).max(50).optional(),
       offset: z.number().int().min(0).optional()
     },
-    async (input) => asToolResult(await listKnowledge(input))
+    async (input) => asToolResult(await listMemories(input))
   );
 
   server.tool(
-    "knowledge_related",
-    M.tools.knowledge_related,
+    "hipocampo_related",
+    M.tools.hipocampo_related,
     {
       id: z.string().trim().refine(isIdOrPrefix, { error: () => msg("error.id_format") }),
       project: z.string().optional(),
       limit: z.number().int().min(1).max(20).optional()
     },
-    async (input) => toolCall(() => relatedKnowledge(input))
+    async (input) => toolCall(() => relatedMemories(input))
   );
 
   server.tool(
-    "knowledge_supersede",
-    M.tools.knowledge_supersede,
+    "hipocampo_supersede",
+    M.tools.hipocampo_supersede,
     {
       id: z.string().uuid().describe(M.fields.oldId),
       supersededBy: z.string().uuid().describe(M.fields.supersededBy)
@@ -435,22 +436,22 @@ function buildMcpServer() {
   );
 
   server.tool(
-    "knowledge_write",
-    M.tools.knowledge_write,
+    "hipocampo_write",
+    M.tools.hipocampo_write,
     WRITE_SCHEMA,
-    async (input) => toolCall(() => writeKnowledge(input))
+    async (input) => toolCall(() => writeMemory(input))
   );
 
   server.tool(
-    "knowledge_update",
-    M.tools.knowledge_update,
+    "hipocampo_update",
+    M.tools.hipocampo_update,
     { id: z.string().uuid(), ...PATCH_SCHEMA },
-    async ({ id, ...patch }) => toolCall(async () => (await updateKnowledge(id, patchInput(patch))) ?? { error: "not_found" })
+    async ({ id, ...patch }) => toolCall(async () => (await updateMemory(id, patchInput(patch))) ?? { error: "not_found" })
   );
 
   server.tool(
-    "knowledge_state",
-    M.tools.knowledge_state,
+    "hipocampo_state",
+    M.tools.hipocampo_state,
     {
       project: z.string().trim().min(1),
       content: z.string().trim().min(2).optional(),
@@ -461,8 +462,8 @@ function buildMcpServer() {
   );
 
   server.tool(
-    "knowledge_review",
-    M.tools.knowledge_review,
+    "hipocampo_review",
+    M.tools.hipocampo_review,
     {
       project: z.string().optional(),
       limit: z.number().int().min(1).max(500).optional()
@@ -479,6 +480,8 @@ app.disable("x-powered-by");
 const parseJson = express.json({ limit: "4mb" });
 app.use((req, res, next) => (authorized(req) ? parseJson(req, res, next) : next()));
 app.use(languageFromRequest);
+const oldNames = createOldNames();
+app.use(oldNames.route);
 
 app.get("/health", async (req, res) => {
   try {
@@ -553,10 +556,10 @@ app.post("/api/search", auth, async (req, res) => {
   }
 });
 
-app.post("/api/knowledge", auth, async (req, res) => {
+app.post("/api/hipocampo", auth, async (req, res) => {
   try {
     const input = z.object(WRITE_SCHEMA).parse(req.body);
-    const result = await writeKnowledge(input, { requireDecision: Boolean(input.decision) });
+    const result = await writeMemory(input, { requireDecision: Boolean(input.decision) });
     res.status(result.action === "created" ? 201 : 200).json(result);
   } catch (error) {
     res.status(error.status || 400).json(errorBody(error));
@@ -573,7 +576,7 @@ app.get("/api/review", auth, async (req, res) => {
 });
 
 
-// Same answer as knowledge_state without content: used by the Claude Code SessionStart hook.
+// Same answer as hipocampo_state without content: used by the Claude Code SessionStart hook.
 app.get("/api/state/:project", auth, async (req, res) => {
   try {
     const remote = z.string().max(200).optional().parse(req.query.remote || undefined);
@@ -584,7 +587,7 @@ app.get("/api/state/:project", auth, async (req, res) => {
   }
 });
 
-// The global rules sheet: the knowledge-rules hook uses `text`, the dashboard the whole answer.
+// The global rules sheet: the hipocampo-rules hook uses `text`, the dashboard the whole answer.
 app.get("/api/rules", auth, async (_req, res) => {
   try { res.json(await memory.rules()); }
   catch (error) { res.status(error.status || 500).json(errorBody(error)); }
@@ -601,12 +604,12 @@ app.put("/api/rules/:id", auth, async (req, res) => {
 // Files of the new-PC installer (Instalação tab): install.mjs, the hooks and the memory rules.
 // In the image they sit in /integrations (compose additional context); in the repo, two folders up as well.
 const INSTALL_DIR = new URL("../../integrations/claude-code/", import.meta.url);
-const INSTALL_FILES = new Set(["install.mjs", "knowledge-lib.mjs", "knowledge-session-start.mjs", "knowledge-rules.mjs", "knowledge-prompt.mjs", "knowledge-stop.mjs", "regras-knowledge.md"]);
+const INSTALL_FILES = new Set(["install.mjs", "hipocampo-lib.mjs", "hipocampo-session-start.mjs", "hipocampo-rules.mjs", "hipocampo-prompt.mjs", "hipocampo-stop.mjs", "regras-hipocampo.md"]);
 app.get("/api/install/:name", auth, (req, res) => {
   if (!INSTALL_FILES.has(req.params.name)) return res.status(404).json({ error: "not found" });
   try {
-    // The memory rules go out in the memory language (regras-knowledge.es.md, .en.md; pt is the plain file).
-    const name = req.params.name === "regras-knowledge.md" && MEMORY_LANGUAGE !== "pt" ? `regras-knowledge.${MEMORY_LANGUAGE}.md` : req.params.name;
+    // The memory rules go out in the memory language (regras-hipocampo.es.md, .en.md; pt is the plain file).
+    const name = req.params.name === "regras-hipocampo.md" && MEMORY_LANGUAGE !== "pt" ? `regras-hipocampo.${MEMORY_LANGUAGE}.md` : req.params.name;
     res.type("text/plain; charset=utf-8").send(fs.readFileSync(new URL(name, INSTALL_DIR), "utf8"));
   } catch {
     res.status(404).json({ error: "installer files missing from this build" });
@@ -652,10 +655,10 @@ app.post("/api/curator/run", auth, (_req, res) => {
   res.status(202).json({ started: !already, running: true });
 });
 
-app.get("/api/knowledge/:id", auth, async (req, res) => {
+app.get("/api/hipocampo/:id", auth, async (req, res) => {
   try {
     if (!isIdOrPrefix(req.params.id)) return res.status(400).json({ error: msg("error.bad_id") });
-    const row = await getKnowledge(req.params.id, { withLinks: true });
+    const row = await getMemory(req.params.id, { withLinks: true });
     if (!row) return res.status(404).json({ error: "not_found" });
     res.json(row);
   } catch (error) {
@@ -663,24 +666,24 @@ app.get("/api/knowledge/:id", auth, async (req, res) => {
   }
 });
 
-app.get("/api/knowledge/:id/related", auth, async (req, res) => {
+app.get("/api/hipocampo/:id/related", auth, async (req, res) => {
   try {
     const input = z.object({
       id: z.string().refine(isIdOrPrefix, { error: () => msg("error.bad_id") }),
       project: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(20).optional()
     }).parse({ ...req.query, id: req.params.id });
-    res.json({ results: await relatedKnowledge(input) });
+    res.json({ results: await relatedMemories(input) });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : String(error) });
   }
 });
 
-app.patch("/api/knowledge/:id", auth, async (req, res) => {
+app.patch("/api/hipocampo/:id", auth, async (req, res) => {
   try {
     // expectedUpdatedAt: the dashboard refuses to overwrite an edit saved by someone else meanwhile.
     const { expectedUpdatedAt, ...patch } = z.object({ ...PATCH_SCHEMA, expectedUpdatedAt: z.iso.datetime({ offset: true }).optional() }).parse(req.body);
-    const row = await updateKnowledge(req.params.id, patchInput(patch), { expectedUpdatedAt });
+    const row = await updateMemory(req.params.id, patchInput(patch), { expectedUpdatedAt });
     if (!row) return res.status(404).json({ error: "not_found" });
     res.json(row);
   } catch (error) {
@@ -688,7 +691,7 @@ app.patch("/api/knowledge/:id", auth, async (req, res) => {
   }
 });
 
-app.post("/api/knowledge/:id/supersede", auth, async (req, res) => {
+app.post("/api/hipocampo/:id/supersede", auth, async (req, res) => {
   try {
     const { id, supersededBy } = z.object({ id: z.string().uuid(), supersededBy: z.string().uuid() })
       .parse({ id: req.params.id, supersededBy: req.body?.supersededBy });
@@ -726,7 +729,7 @@ app.all("/mcp", auth, async (req, res) => {
 
   try {
     await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
+    await transport.handleRequest(req, res, oldNames.mcp(req.body, M.tools));
   } catch (error) {
     console.error("MCP error:", error);
     if (!res.headersSent) res.status(500).json({ error: "mcp_error" });

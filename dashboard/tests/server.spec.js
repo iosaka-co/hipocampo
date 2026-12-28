@@ -11,7 +11,7 @@ async function startDashboard() {
   await new Promise((resolve) => reservation.close(resolve));
   const server = spawn(process.execPath, ["src/index.js"], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
-    env: { ...process.env, PORT: String(port), DATABASE_URL: "postgresql://test:test@127.0.0.1:1/test", KNOWLEDGE_SERVER_URL: "http://127.0.0.1:1", MCP_API_KEY: "local-test-only", DASHBOARD_PASSWORD: "local-test-only" },
+    env: { ...process.env, PORT: String(port), DATABASE_URL: "postgresql://test:test@127.0.0.1:1/test", HIPOCAMPO_SERVER_URL: "http://127.0.0.1:1", MCP_API_KEY: "local-test-only", DASHBOARD_PASSWORD: "local-test-only" },
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });

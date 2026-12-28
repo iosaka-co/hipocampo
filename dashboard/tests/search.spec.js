@@ -5,7 +5,7 @@ import { buildSearchQuery } from '../../app/src/search.js';
 import { ensureSchema } from '../../app/src/schema.js';
 import { createChunkIndexer } from '../../app/src/chunk.js';
 import { createRetriever } from '../../app/src/retrieval.js';
-import { createKnowledgeUpdater, createVectorRepair, createSupersede, NEXT_REVISION } from '../../app/src/update.js';
+import { createUpdater, createVectorRepair, createSupersede, NEXT_REVISION } from '../../app/src/update.js';
 
 // Every test runs on the production schema (3-dimensional vectors instead of 1024).
 const ids = {};
@@ -94,7 +94,7 @@ test('a fact buried in a long memory is found through its passage, without accen
     await expect(supersede(id('focused'), id('acme'))).rejects.toMatchObject({ status: 409 });
     await expect(supersede(id('focused'), id('focused'))).rejects.toMatchObject({ status: 400 });
     // Reactivating clears the stale link.
-    const reactivated = await createKnowledgeUpdater({ pool: db, embed })(id('acme'), { status: 'active' });
+    const reactivated = await createUpdater({ pool: db, embed })(id('acme'), { status: 'active' });
     expect(reactivated).toMatchObject({ status: 'active', superseded_by: null });
   } finally { await db.close(); }
 });
@@ -155,7 +155,7 @@ test('updates preserve embeddings, repair missing vectors and retry concurrent t
     await insert(db, 'missing-vector', { title: 'Legacy', content: 'Preserved text', embedding: null });
     let computations = [];
     let conflict = false;
-    const update = createKnowledgeUpdater({ pool: db, embed: async (text) => {
+    const update = createUpdater({ pool: db, embed: async (text) => {
       computations.push(text);
       if (conflict) {
         conflict = false;
@@ -186,10 +186,10 @@ test('updates preserve embeddings, repair missing vectors and retry concurrent t
     await update(id('one'), { source: '' });
     expect((await update(id('one'), {})).source).toBeNull();
     expect(await update('00000000-0000-4000-8000-999999999999', { title: 'Never inserted' })).toBeNull();
-    const unavailable = createKnowledgeUpdater({ pool: db, embed: async () => { throw new Error('Model unavailable'); } });
+    const unavailable = createUpdater({ pool: db, embed: async () => { throw new Error('Model unavailable'); } });
     await expect(unavailable(id('one'), { title: 'Must not persist' })).rejects.toThrow('Model unavailable');
     expect((await update(id('one'), {})).title).toBe('New title');
-    const crowded = createKnowledgeUpdater({ pool: db, embed: async () => {
+    const crowded = createUpdater({ pool: db, embed: async () => {
       await db.query(`UPDATE knowledge_entries SET importance=7, updated_at=${NEXT_REVISION} WHERE id=$1`, [id('one')]);
       return [1, 0, 0];
     } });
@@ -205,7 +205,7 @@ test('every write moves updated_at forward, even within the same millisecond', a
     await insert(db, 'one', { title: 'Original', content: 'Text', embedding: '[1,0,0]' });
     await insert(db, 'two', { title: 'Replacement', content: 'Text', embedding: '[1,0,0]' });
     await db.query("UPDATE knowledge_entries SET updated_at='2999-01-01T00:00:00Z' WHERE id=$1", [id('one')]);
-    const update = createKnowledgeUpdater({ pool: db, embed: async () => [1, 0, 0] });
+    const update = createUpdater({ pool: db, embed: async () => [1, 0, 0] });
     const edited = await update(id('one'), { importance: 8 });
     expect(edited.updated_at.toISOString()).toBe('2999-01-01T00:00:00.001Z');
     const superseded = await createSupersede({ pool: db })(id('one'), id('two'));

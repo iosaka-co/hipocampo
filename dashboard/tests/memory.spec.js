@@ -4,7 +4,7 @@ import { vector } from '@electric-sql/pglite-pgvector';
 import { ensureSchema } from '../../app/src/schema.js';
 import { createChunkIndexer } from '../../app/src/chunk.js';
 import { createRetriever } from '../../app/src/retrieval.js';
-import { createKnowledgeUpdater, createSupersede } from '../../app/src/update.js';
+import { createUpdater, createSupersede } from '../../app/src/update.js';
 import { createMemory } from '../../app/src/memory.js';
 
 // Memory 4.0 on the production schema, with 3-dimensional "embeddings" chosen per text.
@@ -15,10 +15,10 @@ async function setup(vectors = {}) {
     for (const [word, v] of Object.entries(vectors)) if (text.toLowerCase().includes(word)) return v;
     return [0, 0, 1];
   };
-  const update = createKnowledgeUpdater({ pool: db, embed });
+  const update = createUpdater({ pool: db, embed });
   const supersede = createSupersede({ pool: db });
   const indexer = createChunkIndexer({ pool: db, embed });
-  const memory = createMemory({ pool: db, embed, updateKnowledge: update, supersede });
+  const memory = createMemory({ pool: db, embed, updateMemory: update, supersede });
   return { db, embed, update, supersede, indexer, memory };
 }
 
@@ -104,7 +104,7 @@ test('one state per project, episodes expire and the review queue explains what 
     expect(kinds).toEqual(expect.arrayContaining(['duplicate', 'conflict', 'legacy_type', 'glued_words', 'expired_episode', 'no_vector']));
     const duplicate = queue.issues.find((i) => i.kind === 'duplicate');
     expect(duplicate.titles.sort()).toEqual(['Backup diário', 'Cópia diária']);
-    expect(duplicate.suggestion).toContain('knowledge_supersede');
+    expect(duplicate.suggestion).toContain('hipocampo_supersede');
     expect(queue.issues[0].severity).toBe('alta');
     expect(queue.counts.duplicate).toBe(1);
 
@@ -194,7 +194,7 @@ test('the curator keeps memory organized inside the server and refuses unsafe mo
         return { content: '', andamento: [] };
       },
     };
-    const curator = createCurator({ pool: db, memory, updateKnowledge: update, supersede, llm, log: () => {} });
+    const curator = createCurator({ pool: db, memory, updateMemory: update, supersede, llm, log: () => {} });
     const ids = async () => (await db.query('SELECT id FROM knowledge_entries')).rows.map((r) => r.id);
     const before = await ids();
     const run = await curator.run({ reason: 'teste' });

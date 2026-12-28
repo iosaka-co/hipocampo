@@ -72,17 +72,17 @@ async function fixture(page, { session = true, lastBackup = null, app = { rerank
     if (p.endsWith("/system")) return route.fulfill({ json: { checked: true, ok: true, latencyMs: 42, app } });
     if (p.endsWith("/related")) return route.fulfill({ json: { results: memories.slice(3, 6).map((m, i) => ({ ...m, similarity: 0.82 - i * 0.1 })) } });
     if (p.endsWith("/supersede")) return calls.supersede.push({ id: p.split("/")[4], ...JSON.parse(req.postData()) }), route.fulfill({ json: { ok: true } });
-    if (p === "/dashboard/api/knowledge" && req.method() === "POST") {
+    if (p === "/dashboard/api/hipocampo" && req.method() === "POST") {
       calls.post.push(JSON.parse(req.postData()));
       return route.fulfill({ status: 201, json: { id: "new-memory", similar: [], warnings: [{ code: "no_date", message: "Inclua uma data absoluta." }] } });
     }
-    if (p === "/dashboard/api/knowledge") {
+    if (p === "/dashboard/api/hipocampo") {
       const project = url.searchParams.get("project"), q = url.searchParams.get("q");
       const items = memories.filter((m) => (!project || m.project === project) && (!q || m.title.toLowerCase().includes(q.toLowerCase())));
       const offset = Number(url.searchParams.get("offset") || 0), limit = Number(url.searchParams.get("limit") || 30);
       return route.fulfill({ json: { items: items.slice(offset, offset + limit), total: items.length } });
     }
-    if (p.startsWith("/dashboard/api/knowledge/")) {
+    if (p.startsWith("/dashboard/api/hipocampo/")) {
       const id = decodeURIComponent(p.split("/")[4]);
       if (req.method() === "PATCH") return calls.patch.push({ id, ...JSON.parse(req.postData()) }), route.fulfill({ json: { id, warnings: [] } });
       const m = memories.find((x) => x.id === id);

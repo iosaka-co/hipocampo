@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ensureSchema } from "./schema.js";
 import { createMemory } from "./memory.js";
-import { createKnowledgeUpdater, createSupersede, isDay } from "./update.js";
+import { createUpdater, createSupersede, isDay } from "./update.js";
 import { createLinks } from "./links.js";
 import { createCurator } from "./curator.js";
 
@@ -20,14 +20,14 @@ const embed = async () => Array.from({ length: 1024 }, () => Math.random() - 0.5
 async function setup() {
   const db = new PGlite({ extensions: { vector } });
   await ensureSchema(db, { dimensions: 1024, log: () => {} });
-  const updateKnowledge = createKnowledgeUpdater({ pool: db, embed });
+  const updateMemory = createUpdater({ pool: db, embed });
   const supersede = createSupersede({ pool: db });
-  const memory = createMemory({ pool: db, embed, updateKnowledge, supersede });
+  const memory = createMemory({ pool: db, embed, updateMemory, supersede });
   const fact = (title, extra = {}) => memory.write({
     project: "demo", type: "fato", title, content: `${title}: o servidor usa a porta 3001 desde 14/12/2026.`, decision: "create", ...extra,
   });
   const count = async (sql, params = []) => (await db.query(sql, params)).rows.length;
-  return { db, memory, updateKnowledge, supersede, fact, count };
+  return { db, memory, updateMemory, supersede, fact, count };
 }
 
 test("supersede accepts the id in capital letters", { skip }, async () => {
@@ -46,7 +46,7 @@ test("supersede of a memory that does not exist saves nothing", { skip }, async 
 });
 
 test("dates must be written as YYYY-MM-DD, never in a format the database could read backwards", { skip }, async () => {
-  const { db, fact, updateKnowledge } = await setup();
+  const { db, fact, updateMemory } = await setup();
   // With DateStyle MDY, 01/12/2026 would be stored as January 12 instead of December 1.
   await db.query("SET DateStyle = 'ISO, MDY'");
   await assert.rejects(fact("Data local", { validFrom: "01/12/2026" }), { status: 400 });
@@ -54,8 +54,8 @@ test("dates must be written as YYYY-MM-DD, never in a format the database could 
   await assert.rejects(fact("Dia que não existe", { validFrom: "2026-02-31" }), { status: 400 });
   const ok = await fact("Data certa", { validFrom: "2026-12-01", expiresAt: "2027-01-31T12:00:00Z" });
   assert.equal(new Date(ok.valid_from).toISOString().slice(0, 10), "2026-12-01");
-  await assert.rejects(updateKnowledge(ok.id, { valid_from: "12/01/2026" }), { status: 400 });
-  await assert.rejects(updateKnowledge(ok.id, { expires_at: "amanhã" }), { status: 400 });
+  await assert.rejects(updateMemory(ok.id, { valid_from: "12/01/2026" }), { status: 400 });
+  await assert.rejects(updateMemory(ok.id, { expires_at: "amanhã" }), { status: 400 });
 });
 
 test("an id copied without dashes is still found", { skip }, async () => {
@@ -77,18 +77,18 @@ test("two sessions saving the state at the same time leave a single state", { sk
 });
 
 test("the curator never overwrites an edit made while the model was thinking", { skip }, async () => {
-  const { db, memory, updateKnowledge, supersede, fact } = await setup();
+  const { db, memory, updateMemory, supersede, fact } = await setup();
   const row = await fact("Deploy do painel", { content: "O deploy do painel usa a porta 3001, sem commit, desde 14/12/2026." });
   const edited = "O deploy do painel usa a porta 4000 desde 14/12/2026. Editado pelo dono durante a curadoria.";
   const llm = {
     url: "fake", ready: async () => true,
     async ask() {
       // Someone edits the memory while the model is answering.
-      await updateKnowledge(row.id, { content: edited });
+      await updateMemory(row.id, { content: edited });
       return { content: "O deploy do painel usa a porta 3001, desde 14/12/2026.", andamento: ["sem commit"] };
     },
   };
-  const curator = createCurator({ pool: db, memory, updateKnowledge, supersede, llm, log: () => {} });
+  const curator = createCurator({ pool: db, memory, updateMemory, supersede, llm, log: () => {} });
   const result = await curator.run({ reason: "test" });
   const { rows: [after] } = await db.query("SELECT content, metadata FROM knowledge_entries WHERE id = $1", [row.id]);
   assert.equal(after.content, edited);
@@ -96,13 +96,13 @@ test("the curator never overwrites an edit made while the model was thinking", {
 });
 
 test("a save based on an old copy of the memory is refused instead of erasing the newer text", { skip }, async () => {
-  const { db, updateKnowledge, fact } = await setup();
+  const { db, updateMemory, fact } = await setup();
   const row = await fact("Porta do painel");
   // The dashboard sends updated_at as JSON gives it: an ISO text in milliseconds.
   const seen = new Date(row.updated_at).toISOString();
-  await updateKnowledge(row.id, { content: "Primeira pessoa: o painel usa a porta 4000 desde 14/12/2026." }, { expectedUpdatedAt: seen });
+  await updateMemory(row.id, { content: "Primeira pessoa: o painel usa a porta 4000 desde 14/12/2026." }, { expectedUpdatedAt: seen });
   await assert.rejects(
-    updateKnowledge(row.id, { content: "Segunda pessoa: o painel usa a porta 5000 desde 14/12/2026." }, { expectedUpdatedAt: seen }),
+    updateMemory(row.id, { content: "Segunda pessoa: o painel usa a porta 5000 desde 14/12/2026." }, { expectedUpdatedAt: seen }),
     (error) => error.status === 409,
   );
   const { rows: [after] } = await db.query("SELECT content FROM knowledge_entries WHERE id = $1", [row.id]);

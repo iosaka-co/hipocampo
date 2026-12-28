@@ -1,7 +1,7 @@
 // Local gate: run it before every push or deploy.
 // Usage: node scripts/verificar.mjs [--no-dashboard]
 // Checks the syntax of all JavaScript, the app tests, the dashboard tests (Playwright,
-// Chromium and Firefox), the hook, leak checker and translation tests, whether the compose files
+// Chromium and Firefox), the hook, leak checker, translation and old name tests, whether the compose files
 // are valid and, with the maintainer's list of terms, that nothing personal or secret leaked.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -47,6 +47,7 @@ if (semPainel) {
 rodar('Hook tests', 'node', ['--test', 'integrations/claude-code/hooks.test.mjs']);
 rodar('Leak checker tests', 'node', ['--test', 'scripts/checar-vazamento.test.mjs']);
 rodar('Translation tests', 'node', ['--test', 'scripts/traducoes.test.mjs']);
+rodar('Old name tests', 'node', ['--test', 'scripts/nome-antigo.test.mjs']);
 
 // 3. Leaks: only someone with the list of forbidden terms (kept out of git) can check this.
 if (process.env.HIPOCAMPO_TERMOS || existsSync(path.join(root, 'termos-proibidos.txt'))) {

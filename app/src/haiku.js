@@ -1,4 +1,4 @@
-// Claude Haiku 5.5 does the language work of the knowledge server: rereading search candidates,
+// Claude Haiku 5.5 does the language work of the Hipocampo server: rereading search candidates,
 // writing the context of each passage and curating memories. Every caller has a deterministic
 // fallback, so an API outage only makes the server behave as it did before the model existed.
 import { LANGUAGES, MEMORY_LANGUAGE } from "./lang.js";

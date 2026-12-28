@@ -15,20 +15,20 @@ Hipocampo's REST API and MCP server, with local BGE-M3 embeddings.
 
 | Tool | Use |
 | --- | --- |
-| `knowledge_search` | Hybrid search (meaning, text, and each memory's keywords and questions) with project, type and global filters. Each result includes `rerank_score` and `links`. |
-| `knowledge_get` | Full record by the whole id or by its first 8 characters (the way memories cite each other), with `links`. |
-| `knowledge_list` | Lists without a query, by last update, importance or creation, with a 280-character excerpt. Ideal for picking up a project. |
-| `knowledge_related` | Explicit links first (cites, cited by, replaces, replaced by; `relation` field), then the memories closest in meaning (`relation: "parecida"`). |
-| `knowledge_write` | Writes a memory with a type, `summary` and `tags`. If a neighbor in the same project has similarity ≥ 0.88, it writes nothing and answers `action: "needs_decision"` with the candidates; the agent sends it again with `decision` (`update:<id>`, `supersede:<id>`, `create` or `noop`). Returns lint `warnings`. |
-| `knowledge_update` | Updates only the fields sent (details below); `verified: true` records that the memory was checked. |
-| `knowledge_state` | Reads or writes the project state (one `estado` memory per project, overwritten). Without `content`, it returns the state and the key memories. |
-| `knowledge_review` | Curation queue with a reason and a suggested action (details below). |
+| `hipocampo_search` | Hybrid search (meaning, text, and each memory's keywords and questions) with project, type and global filters. Each result includes `rerank_score` and `links`. |
+| `hipocampo_get` | Full record by the whole id or by its first 8 characters (the way memories cite each other), with `links`. |
+| `hipocampo_list` | Lists without a query, by last update, importance or creation, with a 280-character excerpt. Ideal for picking up a project. |
+| `hipocampo_related` | Explicit links first (cites, cited by, replaces, replaced by; `relation` field), then the memories closest in meaning (`relation: "parecida"`). |
+| `hipocampo_write` | Writes a memory with a type, `summary` and `tags`. If a neighbor in the same project has similarity ≥ 0.88, it writes nothing and answers `action: "needs_decision"` with the candidates; the agent sends it again with `decision` (`update:<id>`, `supersede:<id>`, `create` or `noop`). Returns lint `warnings`. |
+| `hipocampo_update` | Updates only the fields sent (details below); `verified: true` records that the memory was checked. |
+| `hipocampo_state` | Reads or writes the project state (one `estado` memory per project, overwritten). Without `content`, it returns the state and the key memories. |
+| `hipocampo_review` | Curation queue with a reason and a suggested action (details below). |
 
 MCP clients must reconnect to see new tools. `GET /api/state/:project`
-returns the same as `knowledge_state` without `content`, for scripts and for the Claude Code hook
+returns the same as `hipocampo_state` without `content`, for scripts and for the Claude Code hook
 (see `integrations/claude-code`).
 
-`knowledge_search` accepts `home` (the searcher's own project): every project stays in the
+`hipocampo_search` accepts `home` (the searcher's own project): every project stays in the
 search, but those in `home` get a small boost (`HOME_BOOST` in `src/search.js`; it only breaks
 ties) and results from another project come with `other_project: true`. `project` still
 restricts the search to one project plus the global memories. By default MCP returns short results (short id,
@@ -68,15 +68,15 @@ curator.
   decisions and pitfalls move up a little, importance counts, episodes move down and
   expired episodes move down a lot. Results include `age_days`, `stale`
   (not confirmed for 90 days) and `expired`.
-- **Curation queue** (`knowledge_review` and `GET /api/review`): memories that are
+- **Curation queue** (`hipocampo_review` and `GET /api/review`): memories that are
   large or cover several subjects, words run together, sentences that go stale,
   duplicates (≥ 0.9), possible contradictions (≥ 0.8 with different numbers or
   versions), old type, expired episode, not confirmed for 90 days, never
   used in 60 days, no vector, and more than one state per project. The dashboard shows the
   queue under **Memory health**.
-- The dashboard (`POST /api/knowledge`) is never blocked by the decision: the person
+- The dashboard (`POST /api/hipocampo`) is never blocked by the decision: the person
   already sees the similar memories. The rules the installer gives agents are in
-  [integrations/claude-code/regras-knowledge.en.md](../integrations/claude-code/regras-knowledge.en.md)
+  [integrations/claude-code/regras-hipocampo.en.md](../integrations/claude-code/regras-hipocampo.en.md)
   (and in the `.md` and `.es.md` versions).
 
 ## Claude Haiku (optional)
@@ -158,7 +158,7 @@ Keeps the memory organized from inside the server, without relying on an externa
    together, the model also flags those that are code names (`naAgencia`, `NaN`): these
    stay as they are and go into `metadata.nomes_de_codigo`, which lint then respects.
 4. The curator never splits or rewrites a project's state (type `estado`):
-   it is overwritten every session by `knowledge_state` and, if split, the
+   it is overwritten every session by `hipocampo_state` and, if split, the
    project would be left without a state (`skipTask` in `src/curator.js`). For the same reason, lint does not flag "several subjects" in the state.
 5. Originals are replaced, never deleted. The history is kept in
    `knowledge_curator_runs` and shows up in `GET /api/curator` and in the dashboard.
@@ -226,19 +226,19 @@ and checks for pending work every 10 minutes. `/health` shows `chunksPending`,
 
 ### Superseded memories
 
-`knowledge_supersede` (or `POST /api/knowledge/:id/supersede` with
+`hipocampo_supersede` (or `POST /api/hipocampo/:id/supersede` with
 `{ "supersededBy": "<uuid>" }`) marks the old memory with status `superseded`
-and `superseded_by`. It leaves search, but `knowledge_get` still shows the
+and `superseded_by`. It leaves search, but `hipocampo_get` still shows the
 link to the current one (`superseded_by_title`), and the current one lists what it replaced
 (`supersedes`). Reactivating or archiving the old one removes the link.
 
 ### Links between memories
 
 Memories cite each other by the first 8 characters of the id ("details in
-decision 0cf115d0"). `knowledge_get` and `GET /api/knowledge/:id` accept this short id
+decision 0cf115d0"). `hipocampo_get` and `GET /api/hipocampo/:id` accept this short id
 (if it is ambiguous, the response lists the candidates) and return `links`: the memories
 this one cites, the ones that cite it and the versions in the replacement chain. Results from
-`knowledge_search` include the same `links`, and `knowledge_related` lists these
+`hipocampo_search` include the same `links`, and `hipocampo_related` lists these
 links before the neighbors by meaning. There is no similarity graph: in a
 controlled evaluation (arXiv 2601.01280), linking memories by similarity alone made
 search worse, while explicit links help trace a decision to the rule that
@@ -246,9 +246,9 @@ came out of it.
 
 ### Search log
 
-Each `knowledge_search` an agent runs (over MCP) writes to `knowledge_search_log` the
+Each `hipocampo_search` an agent runs (over MCP) writes to `knowledge_search_log` the
 question, the project, the ids returned, the top score and the time; a
-`knowledge_get` of one of those ids within the next 30 minutes goes into `opened_ids`. Searches
+`hipocampo_get` of one of those ids within the next 30 minutes goes into `opened_ids`. Searches
 where no result was opened, or that were repeated in other words, are the raw material for
 new evaluation questions. The REST route `/api/search` (evaluation and scripts) does not
 log or count usage, except with `origin: "hook"` (Claude Code hooks). `GET /api/search-log?days=30&opened=1` returns the log, and

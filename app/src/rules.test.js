@@ -14,7 +14,7 @@ test("the sheet never passes the limit, whatever the number of rules, and loses 
     const sent = (kind) => sheet.rules.filter((r) => r.sent === kind);
     assert.equal(sent("whole").length + sent("title").length + sheet.missing, whole + title);
     for (const r of [...sent("whole"), ...sent("title")]) assert.ok(sheet.text.includes(r.id.slice(0, 8)));
-    assert.equal(sheet.text.includes("knowledge_search"), sheet.missing > 0);
+    assert.equal(sheet.text.includes("hipocampo_search"), sheet.missing > 0);
     assert.doesNotMatch(sheet.text, /000009/); // "none" stays out
   }
 });

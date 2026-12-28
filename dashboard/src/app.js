@@ -372,7 +372,7 @@ async function loadLibrary(more = false) {
   q.set("limit", "30");
   q.set("offset", String(offset));
   try {
-    const d = await api(`/dashboard/api/knowledge?${q}`, { signal: pageSignal() });
+    const d = await api(`/dashboard/api/hipocampo?${q}`, { signal: pageSignal() });
     if (S.route !== "memorias") return;
     S.lib.items = more ? [...S.lib.items, ...(d.items || [])] : d.items || [];
     S.lib.total = d.total || 0;
@@ -409,8 +409,8 @@ async function loadReader(id) {
   reader.innerHTML = `<div class="reader-empty">${core("thinking", 64, t("Abrindo memória"))}</div>`;
   try {
     const [m, related] = await Promise.all([
-      api(`/dashboard/api/knowledge/${encodeURIComponent(id)}`, { signal: pageSignal() }),
-      api(`/dashboard/api/knowledge/${encodeURIComponent(id)}/related?limit=6`, { signal: pageSignal() }).catch(() => ({ results: [] })),
+      api(`/dashboard/api/hipocampo/${encodeURIComponent(id)}`, { signal: pageSignal() }),
+      api(`/dashboard/api/hipocampo/${encodeURIComponent(id)}/related?limit=6`, { signal: pageSignal() }).catch(() => ({ results: [] })),
     ]);
     if (S.lib.selected !== id || S.route !== "memorias") return;
     renderReader(m, related.results || []);
@@ -490,7 +490,7 @@ function renderReader(m, related) {
         exclude: m.id,
         onPick: async (target) => {
           try {
-            await api(`/dashboard/api/knowledge/${encodeURIComponent(m.id)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: target.id }) });
+            await api(`/dashboard/api/hipocampo/${encodeURIComponent(m.id)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: target.id }) });
             toast(t("Substituída por “{title}”. A antiga sai da busca e continua consultável.", { title: target.title }));
             await refreshAfterChange(m.id);
           } catch (e) {
@@ -503,7 +503,7 @@ function renderReader(m, related) {
 async function patchMemory(id, body, message, button) {
   if (button) button.disabled = true;
   try {
-    await api(`/dashboard/api/knowledge/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+    await api(`/dashboard/api/hipocampo/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
     toast(message);
     await refreshAfterChange(id);
   } catch (e) {
@@ -703,7 +703,7 @@ async function renderHealth(load) {
       (b.onclick = async () => {
         b.disabled = true;
         try {
-          await api(`/dashboard/api/knowledge/${encodeURIComponent(b.dataset.drop)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: b.dataset.keep }) });
+          await api(`/dashboard/api/hipocampo/${encodeURIComponent(b.dataset.drop)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: b.dataset.keep }) });
           toast(t("Duplicata substituída: ela sai da busca e continua consultável pela vigente."));
           renderHealth(true);
         } catch (e) {
@@ -1058,11 +1058,11 @@ async function saveEditor() {
         Object.entries(body).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(k === "tags" ? prev.tags || [] : k === "summary" || k === "source" ? prev[k] || "" : prev[k])),
       );
       if (Object.keys(patch).length) {
-        const saved = await api(`/dashboard/api/knowledge/${encodeURIComponent(prev.id)}`, { method: "PATCH", body: JSON.stringify({ ...patch, expectedUpdatedAt: prev.updated_at }) });
+        const saved = await api(`/dashboard/api/hipocampo/${encodeURIComponent(prev.id)}`, { method: "PATCH", body: JSON.stringify({ ...patch, expectedUpdatedAt: prev.updated_at }) });
         warnings = Array.isArray(saved?.warnings) ? saved.warnings : [];
       }
     } else {
-      const created = await api("/dashboard/api/knowledge", { method: "POST", body: JSON.stringify(body) });
+      const created = await api("/dashboard/api/hipocampo", { method: "POST", body: JSON.stringify(body) });
       savedId = created?.id;
       similar = Array.isArray(created?.similar) ? created.similar.filter((s) => s.similarity >= 0.88) : [];
       warnings = Array.isArray(created?.warnings) ? created.warnings : [];
@@ -1088,7 +1088,7 @@ $("#editorDelete").onclick = async () => {
   const m = S.editing;
   if (!m || !confirm(t("Excluir “{title}” definitivamente? Isso não pode ser desfeito. Para tirar da busca sem apagar, use Arquivar ou Substituída por.", { title: m.title }))) return;
   try {
-    await api(`/dashboard/api/knowledge/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+    await api(`/dashboard/api/hipocampo/${encodeURIComponent(m.id)}`, { method: "DELETE" });
     closeDrawer(true);
     toast(t("Memória excluída."));
     if (S.route === "memorias") go("#/memorias");
@@ -1165,7 +1165,7 @@ $("#paletteInput").oninput = () => {
   const q = $("#paletteInput").value.trim();
   if (q.length < 2) return ((paletteState.memories = []), renderPalette());
   paletteTimer = setTimeout(async () => {
-    const d = await api(`/dashboard/api/knowledge?${new URLSearchParams({ q, status: "active", limit: "8" })}`).catch(() => ({ items: [] }));
+    const d = await api(`/dashboard/api/hipocampo?${new URLSearchParams({ q, status: "active", limit: "8" })}`).catch(() => ({ items: [] }));
     if (!paletteState || $("#paletteInput").value.trim() !== q) return;
     paletteState.memories = d.items || [];
     renderPalette();

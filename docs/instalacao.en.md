@@ -40,28 +40,28 @@ docker compose -f compose.local.yaml logs --tail=100 app
 
 Use a client that supports **Streamable HTTP**, URL `http://localhost:3001/mcp` and the header `Authorization: Bearer <MCP_API_KEY from your .env>`. The MCP key is not the dashboard login password. The client must run on the same machine or have network access you set up on purpose; `localhost` inside another container points to that container. Keep the key in the client's secrets mechanism; do not paste it into repositories or conversations.
 
-`node integrations/claude-code/install.mjs` installs (or updates) five hooks in whichever of Claude Code, Codex and Antigravity exist on the machine (or only in the ones named: `claude`, `codex`, `antigravity`), keeping the previous version of each file next to it. Claude Code: `~/.claude/hooks` and `settings.json`. Codex: `~/.codex/hooks` and `hooks.json`; open Codex, run `/hooks` and trust them once. Antigravity: `~/.gemini/config/hooks` and `hooks.json` (key `knowledge`); since it has no per-message event, the search runs on `PreInvocation` only when the user's message changes.
+`node integrations/claude-code/install.mjs` installs (or updates) five hooks in whichever of Claude Code, Codex and Antigravity exist on the machine (or only in the ones named: `claude`, `codex`, `antigravity`), keeping the previous version of each file next to it. Claude Code: `~/.claude/hooks` and `settings.json`. Codex: `~/.codex/hooks` and `hooks.json`; open Codex, run `/hooks` and trust them once. Antigravity: `~/.gemini/config/hooks` and `hooks.json` (key `hipocampo`); since it has no per-message event, the search runs on `PreInvocation` only when the user's message changes.
 
 - **SessionStart** (also after `/compact` and `/clear`): tells the agent which project it is in and puts the state and the essential memories into the context.
 - **SessionStart, global rules**: in a text of its own, delivers the global rules chosen in the dashboard's **Global rules** screen. Claude Code cuts each hook at 10,000 characters, and with two texts the rules never take room from the project's state.
 - **SubagentStart**: passes the project and the essentials to subagents.
-- **UserPromptSubmit**: on every message, runs the quick search (`fast`, `compact`, `home` = project) and shows up to 3 memories scoring ≥ 0.6 (`KNOWLEDGE_HOOK_MIN_SCORE`), without repeating them in the same session; shows nothing if the server takes more than 4 s, nor without `ANTHROPIC_API_KEY`, because then the results carry no score.
-- **Stop**: if the session changed files or committed without saving `knowledge_state` with `content`, it asks once to save where the work stopped.
+- **UserPromptSubmit**: on every message, runs the quick search (`fast`, `compact`, `home` = project) and shows up to 3 memories scoring ≥ 0.6 (`HIPOCAMPO_HOOK_MIN_SCORE`), without repeating them in the same session; shows nothing if the server takes more than 4 s, nor without `ANTHROPIC_API_KEY`, because then the results carry no score.
+- **Stop**: if the session changed files or committed without saving `hipocampo_state` with `content`, it asks once to save where the work stopped.
 
-The hooks read the key from the environment variable `KNOWLEDGE_MCP_TOKEN` (never from a file), the address from `KNOWLEDGE_URL` (for Codex and Antigravity the installer writes `--url=` into the command) and the project from a `.knowledge-project` file at the repository root or, without it, from the folder name. Without a key, or with the server down, they do nothing. Tests: `node --test integrations/claude-code/hooks.test.mjs`.
+The hooks read the key from the environment variable `HIPOCAMPO_MCP_TOKEN` (never from a file), the address from `HIPOCAMPO_URL` (for Codex and Antigravity the installer writes `--url=` into the command) and the project from a `.hipocampo-project` file at the repository root or, without it, from the folder name. Without a key, or with the server down, they do nothing. Tests: `node --test integrations/claude-code/hooks.test.mjs`.
 
 ### New computer: the dashboard's Install tab
 
-On a new computer you only need Claude Code, Codex, Antigravity and Node.js 22+. In the dashboard's **Install** tab, use **Copy request** and paste the text into any of the three. The agent asks you to click **Copy key**; the key goes only to the clipboard, and the agent saves it in the user variable `KNOWLEDGE_MCP_TOKEN` without showing it. Then it downloads `install.mjs` from `/api/install/install.mjs` (with the Bearer) and runs `node install.mjs --setup --url=<server>`, which:
+On a new computer you only need Claude Code, Codex, Antigravity and Node.js 22+. In the dashboard's **Install** tab, use **Copy request** and paste the text into any of the three. The agent asks you to click **Copy key**; the key goes only to the clipboard, and the agent saves it in the user variable `HIPOCAMPO_MCP_TOKEN` without showing it. Then it downloads `install.mjs` from `/api/install/install.mjs` (with the Bearer) and runs `node install.mjs --setup --url=<server>`, which:
 
 - downloads the hooks and the memory rules from the same server, in the `MEMORY_LANGUAGE` language, into a temporary folder (the API image carries `integrations/claude-code` through the extra `integrations` Compose context);
 - connects MCP: Claude Code through `claude mcp add` at user scope, Codex with `url` and `bearer_token_env_var` in `config.toml`, Antigravity with `mcp-remote` in `mcp_config.json`;
-- saves `KNOWLEDGE_URL` in Claude Code's `settings.json`, installs the hooks and appends the memory rules to `CLAUDE.md`, to Codex's `AGENTS.md` and to Antigravity's `rules/knowledge-memory.md`, only if there is no MCP `knowledge` section yet;
+- saves `HIPOCAMPO_URL` in Claude Code's `settings.json`, installs the hooks and appends the memory rules to `CLAUDE.md`, to Codex's `AGENTS.md` and to Antigravity's `rules/hipocampo-memory.md`, only if there is no MCP `hipocampo` section yet;
 - tests the server. Running it again only updates, keeping a copy of whatever changes.
 
 Run by hand in a terminal, `node integrations/claude-code/install.mjs --setup` asks for any missing address and key. The key is not shown as you type and is stored in the user's environment variables (Windows) or in an `export` line in `~/.zshrc` or `~/.bashrc`.
 
-The address in the request comes from `KNOWLEDGE_PUBLIC_URL` in `.env` (empty: port 3001 on the dashboard's host). At the end, restart the three programs and, in Codex, trust the hooks with `/hooks`.
+The address in the request comes from `HIPOCAMPO_PUBLIC_URL` in `.env` (empty: port 3001 on the dashboard's host). At the end, restart the three programs and, in Codex, trust the hooks with `/hooks`.
 
 ## Data and how it works
 
@@ -87,6 +87,8 @@ docker compose -f compose.local.yaml up -d --build
 ```
 
 Do not use `down -v` for maintenance: it removes the volumes and deletes your memories. Export a backup from the Backup screen before important changes. Do not change the PostgreSQL password in `.env` expecting an already initialized volume to pick it up.
+
+**Coming from 1.x:** until version 2.0.0 the MCP, the tools, the variables and the hooks were called `knowledge`. After updating, whatever is already connected keeps working with the old names; the dashboard only asks you to log in again. To move each computer to the new names, repeat the request from the **Install** screen: the installer changes the hooks, the MCP and the names in the rules, and keeps a copy of each file it changes. The database name does not change.
 
 ## Common problems
 

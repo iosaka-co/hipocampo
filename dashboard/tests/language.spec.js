@@ -27,7 +27,7 @@ test("the dashboard passes the reader's language on to the Hipocampo server", as
       ...process.env,
       PORT: String(port),
       DATABASE_URL: "postgresql://test:test@127.0.0.1:1/test",
-      KNOWLEDGE_SERVER_URL: `http://127.0.0.1:${api.address().port}`,
+      HIPOCAMPO_SERVER_URL: `http://127.0.0.1:${api.address().port}`,
       MCP_API_KEY: "local-test-only",
       DASHBOARD_PASSWORD: "local-test-only",
     },

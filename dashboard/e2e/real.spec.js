@@ -32,14 +32,14 @@ const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 async function createMemory(page) {
   const tag = unique();
-  const r = await page.request.post("/dashboard/api/knowledge", {
+  const r = await page.request.post("/dashboard/api/hipocampo", {
     data: { project: "e2e-test", type: "fato", decision: "create", title: `E2E test memory ${tag}`,
       content: `Fictional memory ${tag} written by the browser tests on 14/12/2026.` },
   });
   expect(r.status(), await r.text()).toBe(201);
   return (await r.json()).id;
 }
-const contentOf = async (page, id) => (await (await page.request.get(`/dashboard/api/knowledge/${id}`)).json()).content;
+const contentOf = async (page, id) => (await (await page.request.get(`/dashboard/api/hipocampo/${id}`)).json()).content;
 
 async function openEditor(page, id) {
   await page.goto(`/#/memorias/${id}`);
@@ -80,7 +80,7 @@ test("every screen passes the WCAG 2.1 AA checks and fits the screen", async ({ 
 
 test("behind HTTPS the session cookie is Secure and HttpOnly", async ({ page, context }) => {
   await signIn(page);
-  const cookie = (await context.cookies()).find((c) => c.name === "knowledge_dashboard");
+  const cookie = (await context.cookies()).find((c) => c.name === "hipocampo_dashboard");
   expect(cookie?.secure).toBe(true);
   expect(cookie?.httpOnly).toBe(true);
 });

@@ -4,7 +4,7 @@
 // answer, so consulting the memory does not depend on the agent remembering to.
 // Shows nothing for short messages, slash commands, system notices, weak matches or a slow server (past ~4 s),
 // and never repeats a memory already shown in the same session.
-import { KEY, readInput, projectSlug, remoteSlug, api, output, readSession, writeSession, promptPrint, pick, render } from "./knowledge-lib.mjs";
+import { KEY, readInput, projectSlug, remoteSlug, api, output, readSession, writeSession, promptPrint, pick, render } from "./hipocampo-lib.mjs";
 
 const MIN_CHARS = 12;
 

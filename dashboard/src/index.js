@@ -17,16 +17,16 @@ const DASHBOARD_HTML = fs.readFileSync(path.join(__dirname, "dashboard.html"), "
 
 const PORT = Number(process.env.PORT || 3000);
 const DATABASE_URL = process.env.DATABASE_URL;
-const KNOWLEDGE_SERVER_URL = String(process.env.KNOWLEDGE_SERVER_URL || "").replace(/\/$/, "");
+const HIPOCAMPO_SERVER_URL = String(process.env.HIPOCAMPO_SERVER_URL || process.env.KNOWLEDGE_SERVER_URL || "").replace(/\/$/, "");
 const MCP_API_KEY = process.env.MCP_API_KEY || "";
 const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || "";
-const KNOWLEDGE_PUBLIC_URL = String(process.env.KNOWLEDGE_PUBLIC_URL || "").replace(/\/$/, "");
+const HIPOCAMPO_PUBLIC_URL = String(process.env.HIPOCAMPO_PUBLIC_URL || process.env.KNOWLEDGE_PUBLIC_URL || "").replace(/\/$/, "");
 const DASHBOARD_COOKIE_SECURE = String(process.env.DASHBOARD_COOKIE_SECURE || "false").toLowerCase() === "true";
 // Activity is bucketed by calendar day in the server's time zone.
 const DASHBOARD_TIMEZONE = serverTimeZone();
 const ACTIVITY_DAYS = 182;
 
-for (const [name, value] of Object.entries({ DATABASE_URL, KNOWLEDGE_SERVER_URL, MCP_API_KEY, DASHBOARD_PASSWORD })) {
+for (const [name, value] of Object.entries({ DATABASE_URL, HIPOCAMPO_SERVER_URL, MCP_API_KEY, DASHBOARD_PASSWORD })) {
   if (!value) throw new Error(`${name} is not set.`);
 }
 
@@ -91,7 +91,7 @@ function recordLoginFailure(ip) {
 }
 
 function auth(req, res, next) {
-  if (!validSession(cookies(req).knowledge_dashboard)) return res.status(401).json({ error: "unauthorized" });
+  if (!validSession(cookies(req).hipocampo_dashboard)) return res.status(401).json({ error: "unauthorized" });
   next();
 }
 
@@ -105,7 +105,7 @@ function libraryFilter({ q, project, type, status }) {
   return { params, where };
 }
 
-async function listKnowledge({ q, project, type, status, order = "updated", limit = 24, offset = 0 }) {
+async function listMemories({ q, project, type, status, order = "updated", limit = 24, offset = 0 }) {
   const { params, where } = libraryFilter({ q, project, type, status });
   const orderSql = order === "importance" ? "importance DESC, updated_at DESC" : order === "created" ? "created_at DESC" : "updated_at DESC";
   const count = await pool.query(`SELECT count(*)::int AS total FROM knowledge_entries ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`, params);
@@ -115,8 +115,8 @@ async function listKnowledge({ q, project, type, status, order = "updated", limi
   return { items: result.rows, total: count.rows[0].total };
 }
 
-async function proxyKnowledge(pathname, options = {}) {
-  const r = await fetch(`${KNOWLEDGE_SERVER_URL}${pathname}`, {
+async function proxyApi(pathname, options = {}) {
+  const r = await fetch(`${HIPOCAMPO_SERVER_URL}${pathname}`, {
     ...options,
     signal: AbortSignal.timeout(120000),
     headers: {
@@ -142,7 +142,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // Only signed-in requests get the large body limit; the login form needs a few bytes.
 const bigJson = express.json({ limit: "4mb" }), smallJson = express.json({ limit: "2kb" });
-app.use((req, res, next) => (validSession(cookies(req).knowledge_dashboard) ? bigJson : smallJson)(req, res, next));
+app.use((req, res, next) => (validSession(cookies(req).hipocampo_dashboard) ? bigJson : smallJson)(req, res, next));
 app.use((req, _res, next) => requestLang.run(String(req.get("x-hipocampo-lang") || "").slice(0, 8), next));
 // Writes must come from this page. Browsers always send Origin on cross-site POST/PATCH/DELETE.
 app.use("/dashboard", (req, res, next) => {
@@ -187,13 +187,13 @@ app.post("/dashboard/login", (req, res) => {
     return res.status(401).json({ error: "Senha inválida" });
   }
   loginFailures.delete(req.ip);
-  res.setHeader("Set-Cookie", `knowledge_dashboard=${encodeURIComponent(makeSession())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200${DASHBOARD_COOKIE_SECURE ? "; Secure" : ""}`);
+  res.setHeader("Set-Cookie", `hipocampo_dashboard=${encodeURIComponent(makeSession())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200${DASHBOARD_COOKIE_SECURE ? "; Secure" : ""}`);
   res.json({ ok: true });
 });
 
 app.post("/dashboard/logout", (_req, res) => {
   sessionEpoch = crypto.randomUUID();
-  res.setHeader("Set-Cookie", "knowledge_dashboard=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+  res.setHeader("Set-Cookie", "hipocampo_dashboard=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
   res.json({ ok: true });
 });
 
@@ -242,12 +242,12 @@ app.get("/dashboard/api/filters", auth, async (_req, res) => {
   } catch { res.status(503).json({ error: "Não foi possível carregar os filtros." }); }
 });
 
-app.get("/dashboard/api/knowledge", auth, async (req, res) => {
-  try { res.json(await listKnowledge(req.query)); }
+app.get("/dashboard/api/hipocampo", auth, async (req, res) => {
+  try { res.json(await listMemories(req.query)); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 
-app.get("/dashboard/api/knowledge/:id", auth, async (req, res) => {
+app.get("/dashboard/api/hipocampo/:id", auth, async (req, res) => {
   try {
     const result = await pool.query(`SELECT id, project, type, title, content, status, importance, source, metadata, created_at, updated_at FROM knowledge_entries WHERE id=$1 LIMIT 1`, [req.params.id]);
     if (!result.rows[0]) return res.status(404).json({ error: "not_found" });
@@ -269,7 +269,7 @@ app.get("/dashboard/api/knowledge/:id", auth, async (req, res) => {
 });
 
 // Semantic neighbours from the vectors already stored; does not load the model.
-app.get("/dashboard/api/knowledge/:id/related", auth, async (req, res) => {
+app.get("/dashboard/api/hipocampo/:id/related", auth, async (req, res) => {
   try {
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 6, 12));
     const result = await pool.query(`
@@ -283,28 +283,28 @@ app.get("/dashboard/api/knowledge/:id/related", auth, async (req, res) => {
 });
 
 // Creating and editing go through the Hipocampo server so the BGE-M3 embeddings stay in sync.
-app.post("/dashboard/api/knowledge", auth, async (req, res) => {
-  try { res.status(201).json(await proxyKnowledge("/api/knowledge", { method: "POST", body: JSON.stringify(req.body) })); }
+app.post("/dashboard/api/hipocampo", auth, async (req, res) => {
+  try { res.status(201).json(await proxyApi("/api/hipocampo", { method: "POST", body: JSON.stringify(req.body) })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
-app.patch("/dashboard/api/knowledge/:id", auth, async (req, res) => {
-  try { res.json(await proxyKnowledge(`/api/knowledge/${encodeURIComponent(req.params.id)}`, { method: "PATCH", body: JSON.stringify(req.body) })); }
+app.patch("/dashboard/api/hipocampo/:id", auth, async (req, res) => {
+  try { res.json(await proxyApi(`/api/hipocampo/${encodeURIComponent(req.params.id)}`, { method: "PATCH", body: JSON.stringify(req.body) })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 // The global rules sheet is built by the Hipocampo server: the same text the hook gives the agents.
 app.get("/dashboard/api/rules", auth, async (_req, res) => {
-  try { res.json(await proxyKnowledge("/api/rules")); }
+  try { res.json(await proxyApi("/api/rules")); }
   catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
 app.put("/dashboard/api/rules/:id", auth, async (req, res) => {
-  try { res.json(await proxyKnowledge(`/api/rules/${encodeURIComponent(req.params.id)}`, { method: "PUT", body: JSON.stringify({ mode: req.body?.mode }) })); }
+  try { res.json(await proxyApi(`/api/rules/${encodeURIComponent(req.params.id)}`, { method: "PUT", body: JSON.stringify({ mode: req.body?.mode }) })); }
   catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
 
 // Deletion goes straight to the database. There is no external embedding to clean up: it lives in the row itself.
-app.delete("/dashboard/api/knowledge/:id", auth, async (req, res) => {
+app.delete("/dashboard/api/hipocampo/:id", auth, async (req, res) => {
   try {
     const result = await pool.query(`DELETE FROM knowledge_entries WHERE id=$1 RETURNING id`, [req.params.id]);
     if (!result.rows[0]) return res.status(404).json({ error: "not_found" });
@@ -312,8 +312,8 @@ app.delete("/dashboard/api/knowledge/:id", auth, async (req, res) => {
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 
-app.post("/dashboard/api/knowledge/:id/supersede", auth, async (req, res) => {
-  try { res.json(await proxyKnowledge(`/api/knowledge/${encodeURIComponent(req.params.id)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: req.body?.supersededBy }) })); }
+app.post("/dashboard/api/hipocampo/:id/supersede", auth, async (req, res) => {
+  try { res.json(await proxyApi(`/api/hipocampo/${encodeURIComponent(req.params.id)}/supersede`, { method: "POST", body: JSON.stringify({ supersededBy: req.body?.supersededBy }) })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
@@ -321,7 +321,7 @@ app.post("/dashboard/api/knowledge/:id/supersede", auth, async (req, res) => {
 app.get("/dashboard/api/system", auth, async (_req, res) => {
   const started = performance.now();
   try {
-    const r = await fetch(`${KNOWLEDGE_SERVER_URL}/health`, { headers: { Authorization: `Bearer ${MCP_API_KEY}` }, signal: AbortSignal.timeout(5000) });
+    const r = await fetch(`${HIPOCAMPO_SERVER_URL}/health`, { headers: { Authorization: `Bearer ${MCP_API_KEY}` }, signal: AbortSignal.timeout(5000) });
     const health = await r.json().catch(() => ({}));
     res.json({ checked: true, ok: r.ok, latencyMs: Math.round(performance.now() - started), app: health });
   } catch {
@@ -330,14 +330,14 @@ app.get("/dashboard/api/system", auth, async (_req, res) => {
 });
 
 // Instalação tab: the public server address for the prompt; the key only on demand, for the clipboard.
-app.get("/dashboard/api/install", auth, (_req, res) => res.json({ url: KNOWLEDGE_PUBLIC_URL || null }));
+app.get("/dashboard/api/install", auth, (_req, res) => res.json({ url: HIPOCAMPO_PUBLIC_URL || null }));
 app.get("/dashboard/api/install/key", auth, (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ key: MCP_API_KEY });
 });
 
 app.post("/dashboard/api/maintenance/embed-missing", auth, async (req, res) => {
-  try { res.json(await proxyKnowledge("/api/maintenance/embed-missing", { method: "POST", body: JSON.stringify({ limit: Number(req.body?.limit) || 5 }) })); }
+  try { res.json(await proxyApi("/api/maintenance/embed-missing", { method: "POST", body: JSON.stringify({ limit: Number(req.body?.limit) || 5 }) })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
@@ -349,7 +349,7 @@ app.get("/dashboard/api/export", auth, async (req, res) => {
     const result = await pool.query(`SELECT to_jsonb(k) - 'embedding' - 'search_vector' AS row FROM knowledge_entries k ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY k.project, k.updated_at DESC, k.id`, params);
     result.rows = result.rows.map((r) => r.row);
     const stamp = new Date().toISOString().slice(0, 10);
-    res.setHeader("Content-Disposition", `attachment; filename="knowledge-${stamp}.${format}"`);
+    res.setHeader("Content-Disposition", `attachment; filename="hipocampo-${stamp}.${format}"`);
     res.setHeader("Cache-Control", "no-store");
     if (format === "json") return res.type("application/json").send(JSON.stringify({ exportedAt: new Date().toISOString(), total: result.rows.length, items: result.rows }, null, 2));
     const md = result.rows.map(r => [
@@ -378,23 +378,23 @@ app.get("/dashboard/api/review", auth, async (req, res) => {
     const query = new URLSearchParams();
     if (req.query.project) query.set("project", String(req.query.project));
     query.set("limit", String(Math.max(1, Math.min(Number(req.query.limit) || 200, 500))));
-    res.json(await proxyKnowledge(`/api/review?${query}`, { method: "GET" }));
+    res.json(await proxyApi(`/api/review?${query}`, { method: "GET" }));
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 // Automatic curator of the Hipocampo server: status/history and a manual run.
 app.get("/dashboard/api/curator", auth, async (_req, res) => {
-  try { res.json(await proxyKnowledge("/api/curator", { method: "GET" })); }
+  try { res.json(await proxyApi("/api/curator", { method: "GET" })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 app.post("/dashboard/api/curator/run", auth, async (_req, res) => {
-  try { res.status(202).json(await proxyKnowledge("/api/curator/run", { method: "POST", body: "{}" })); }
+  try { res.status(202).json(await proxyApi("/api/curator/run", { method: "POST", body: "{}" })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 // Recent searches by the hooks and the agents: what the memory answered to each message.
 app.get("/dashboard/api/searches", auth, async (_req, res) => {
-  try { res.json(await proxyKnowledge("/api/search-log?days=7&limit=30", { method: "GET" })); }
+  try { res.json(await proxyApi("/api/search-log?days=7&limit=30", { method: "GET" })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 

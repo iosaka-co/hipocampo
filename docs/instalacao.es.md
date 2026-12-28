@@ -40,28 +40,28 @@ docker compose -f compose.local.yaml logs --tail=100 app
 
 Usa un cliente compatible con **Streamable HTTP**, URL `http://localhost:3001/mcp` y el encabezado `Authorization: Bearer <MCP_API_KEY de tu .env>`. La clave MCP no es la contraseña de acceso al panel. El cliente debe correr en la misma máquina o tener un acceso de red configurado a conciencia; `localhost` dentro de otro contenedor apunta a ese contenedor. Guarda la clave en el mecanismo de secretos del cliente; no la pegues en repositorios ni conversaciones.
 
-`node integrations/claude-code/install.mjs` instala (o actualiza) cinco hooks en Claude Code, Codex y Antigravity, los que existan en la máquina (o solo en los nombrados: `claude`, `codex`, `antigravity`), y guarda la versión anterior de cada archivo al lado. Claude Code: `~/.claude/hooks` y `settings.json`. Codex: `~/.codex/hooks` y `hooks.json`; abre Codex, ejecuta `/hooks` y confía en ellos una vez. Antigravity: `~/.gemini/config/hooks` y `hooks.json` (clave `knowledge`); como no tiene un evento por mensaje, la búsqueda corre en `PreInvocation` solo cuando cambia el mensaje del usuario.
+`node integrations/claude-code/install.mjs` instala (o actualiza) cinco hooks en Claude Code, Codex y Antigravity, los que existan en la máquina (o solo en los nombrados: `claude`, `codex`, `antigravity`), y guarda la versión anterior de cada archivo al lado. Claude Code: `~/.claude/hooks` y `settings.json`. Codex: `~/.codex/hooks` y `hooks.json`; abre Codex, ejecuta `/hooks` y confía en ellos una vez. Antigravity: `~/.gemini/config/hooks` y `hooks.json` (clave `hipocampo`); como no tiene un evento por mensaje, la búsqueda corre en `PreInvocation` solo cuando cambia el mensaje del usuario.
 
 - **SessionStart** (también después de `/compact` y `/clear`): le dice al agente cuál es su proyecto y pone en el contexto el estado y las memorias esenciales.
 - **SessionStart, reglas globales**: en un texto aparte, entrega las reglas globales elegidas en la pantalla **Reglas globales** del panel. Claude Code corta cada hook a los 10.000 caracteres, y con dos textos las reglas nunca le quitan espacio al estado del proyecto.
 - **SubagentStart**: pasa el proyecto y lo esencial a los subagentes.
-- **UserPromptSubmit**: en cada mensaje, hace la búsqueda rápida (`fast`, `compact`, `home` = proyecto) y muestra hasta 3 memorias con nota ≥ 0,6 (`KNOWLEDGE_HOOK_MIN_SCORE`), sin repetirlas en la misma sesión; no muestra nada si el servidor tarda más de 4 s ni sin `ANTHROPIC_API_KEY`, porque entonces los resultados no tienen nota.
-- **Stop**: si la sesión cambió archivos o hizo commit sin guardar `knowledge_state` con `content`, pide una vez que se guarde dónde quedó el trabajo.
+- **UserPromptSubmit**: en cada mensaje, hace la búsqueda rápida (`fast`, `compact`, `home` = proyecto) y muestra hasta 3 memorias con nota ≥ 0,6 (`HIPOCAMPO_HOOK_MIN_SCORE`), sin repetirlas en la misma sesión; no muestra nada si el servidor tarda más de 4 s ni sin `ANTHROPIC_API_KEY`, porque entonces los resultados no tienen nota.
+- **Stop**: si la sesión cambió archivos o hizo commit sin guardar `hipocampo_state` con `content`, pide una vez que se guarde dónde quedó el trabajo.
 
-Los hooks leen la clave de la variable de entorno `KNOWLEDGE_MCP_TOKEN` (nunca de un archivo), la dirección de `KNOWLEDGE_URL` (en Codex y Antigravity el instalador escribe `--url=` en el comando) y el proyecto de un archivo `.knowledge-project` en la raíz del repositorio o, sin él, del nombre de la carpeta. Sin clave, o con el servidor caído, no hacen nada. Pruebas: `node --test integrations/claude-code/hooks.test.mjs`.
+Los hooks leen la clave de la variable de entorno `HIPOCAMPO_MCP_TOKEN` (nunca de un archivo), la dirección de `HIPOCAMPO_URL` (en Codex y Antigravity el instalador escribe `--url=` en el comando) y el proyecto de un archivo `.hipocampo-project` en la raíz del repositorio o, sin él, del nombre de la carpeta. Sin clave, o con el servidor caído, no hacen nada. Pruebas: `node --test integrations/claude-code/hooks.test.mjs`.
 
 ### Computadora nueva: pestaña Instalación del panel
 
-En una computadora nueva basta con instalar Claude Code, Codex, Antigravity y Node.js 22+. En la pestaña **Instalación** del panel, usa **Copiar petición** y pega el texto en cualquiera de los tres. El agente te pide hacer clic en **Copiar clave**; la clave va solo al portapapeles, y el agente la guarda en la variable de usuario `KNOWLEDGE_MCP_TOKEN` sin mostrarla. Después descarga `install.mjs` de `/api/install/install.mjs` (con el Bearer) y ejecuta `node install.mjs --setup --url=<servidor>`, que:
+En una computadora nueva basta con instalar Claude Code, Codex, Antigravity y Node.js 22+. En la pestaña **Instalación** del panel, usa **Copiar petición** y pega el texto en cualquiera de los tres. El agente te pide hacer clic en **Copiar clave**; la clave va solo al portapapeles, y el agente la guarda en la variable de usuario `HIPOCAMPO_MCP_TOKEN` sin mostrarla. Después descarga `install.mjs` de `/api/install/install.mjs` (con el Bearer) y ejecuta `node install.mjs --setup --url=<servidor>`, que:
 
 - descarga los hooks y las reglas de la memoria del mismo servidor, en el idioma de `MEMORY_LANGUAGE`, en una carpeta temporal (la imagen de la API lleva `integrations/claude-code` por el contexto extra `integrations` del Compose);
 - conecta el MCP: Claude Code con `claude mcp add` en el ámbito del usuario, Codex con `url` y `bearer_token_env_var` en `config.toml`, Antigravity con `mcp-remote` en `mcp_config.json`;
-- guarda `KNOWLEDGE_URL` en el `settings.json` de Claude Code, instala los hooks y añade las reglas de la memoria a `CLAUDE.md`, al `AGENTS.md` de Codex y a `rules/knowledge-memory.md` de Antigravity, solo si todavía no hay una sección del MCP `knowledge`;
+- guarda `HIPOCAMPO_URL` en el `settings.json` de Claude Code, instala los hooks y añade las reglas de la memoria a `CLAUDE.md`, al `AGENTS.md` de Codex y a `rules/hipocampo-memory.md` de Antigravity, solo si todavía no hay una sección del MCP `hipocampo`;
 - prueba el servidor. Ejecutarlo de nuevo solo actualiza y guarda una copia de lo que cambia.
 
 Ejecutado a mano en una terminal, `node integrations/claude-code/install.mjs --setup` pregunta la dirección y la clave que falten. La clave no aparece al escribirla y queda guardada en las variables de entorno del usuario (Windows) o en una línea `export` de `~/.zshrc` o `~/.bashrc`.
 
-La dirección del pedido viene de `KNOWLEDGE_PUBLIC_URL` en el `.env` (vacía: puerto 3001 del mismo host del panel). Al final, reinicia los tres programas y, en Codex, confía en los hooks con `/hooks`.
+La dirección del pedido viene de `HIPOCAMPO_PUBLIC_URL` en el `.env` (vacía: puerto 3001 del mismo host del panel). Al final, reinicia los tres programas y, en Codex, confía en los hooks con `/hooks`.
 
 ## Datos y funcionamiento
 
@@ -87,6 +87,8 @@ docker compose -f compose.local.yaml up -d --build
 ```
 
 No uses `down -v` para mantenimiento: elimina los volúmenes y borra tus memorias. Exporta una copia en la pantalla Backup antes de cambios importantes. No cambies la contraseña de PostgreSQL en el `.env` esperando que un volumen ya inicializado la adopte.
+
+**Desde la 1.x:** hasta la versión 2.0.0 el MCP, las herramientas, las variables y los hooks se llamaban `knowledge`. Después de actualizar, lo que ya está conectado sigue funcionando con los nombres antiguos; el panel solo pide entrar de nuevo. Para pasar cada ordenador a los nombres nuevos, repita la petición de la pantalla **Instalar**: el instalador cambia los hooks, el MCP y los nombres en las reglas, y guarda una copia de cada archivo modificado. El nombre de la base no cambia.
 
 ## Problemas comunes
 

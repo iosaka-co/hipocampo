@@ -93,7 +93,7 @@ const EPHEMERAL = { pt: [
   /\bwaiting (for|on) (the )?(deploy|release|commit|merge)\b/iu,
   /\bthe user (will|is going to) (publish|deploy|commit|push)\b/iu,
 ] };
-// Text that talks to the agent instead of recording knowledge: a memory is injected into the
+// Text that talks to the agent instead of recording something: a memory is injected into the
 // agents' context, so a poisoned one could steer them. Checked in every language, since an
 // attacker does not write in MEMORY_LANGUAGE.
 const INSTRUCTION = [

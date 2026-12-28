@@ -80,9 +80,9 @@ test("one search can ask for another number of votes, up to 5", async () => {
 test("the caller's project reaches the reranker only when the search says it", async () => {
   const haiku = fakeHaiku([[7], [7]]);
   const reranker = createHaikuReranker({ haiku });
-  await reranker.score("e agora?", ["a"], { home: "knowledge-rag" });
+  await reranker.score("e agora?", ["a"], { home: "hipocampo-rag" });
   await reranker.score("e agora?", ["a"]);
-  assert.match(haiku.calls[0].user, /^A pergunta foi feita .* projeto knowledge-rag\./);
+  assert.match(haiku.calls[0].user, /^A pergunta foi feita .* projeto hipocampo-rag\./);
   assert.match(haiku.calls[1].user, /^Pergunta: e agora\?/);
 });
 

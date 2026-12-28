@@ -24,7 +24,7 @@ const guides = readdirSync(new URL("docs/", root)).filter((f) => f.endsWith(".en
 const TRIPLES = [
   ...["", "app/", "dashboard/"].map((d) => [`${d}README.md`, `${d}README.pt-BR.md`, `${d}README.es.md`]),
   ...guides,
-  ["en", "", "es"].map((l) => `integrations/claude-code/regras-knowledge${l && `.${l}`}.md`),
+  ["en", "", "es"].map((l) => `integrations/claude-code/regras-hipocampo${l && `.${l}`}.md`),
 ];
 
 test("README, guides and agent rules in English and Spanish have no Portuguese", () => {
@@ -51,7 +51,7 @@ test("each document has the same structure in English, Portuguese and Spanish", 
 
 // The agent rules are copied into each agent's instructions, where a language menu is noise.
 test("each document links to its other two languages", () => {
-  for (const files of TRIPLES.filter(([en]) => !en.includes("regras-knowledge"))) for (const file of files) {
+  for (const files of TRIPLES.filter(([en]) => !en.includes("regras-hipocampo"))) for (const file of files) {
     const dir = file.slice(0, file.lastIndexOf("/") + 1);
     for (const other of files.filter((f) => f !== file)) assert.ok(read(file).includes(`](${other.slice(dir.length)})`), `${file} -> ${other}`);
   }

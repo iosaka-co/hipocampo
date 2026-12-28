@@ -25,7 +25,7 @@ export class MemoryError extends Error {
 // The server has no model, so it does not decide: when a neighbour is too close, it returns
 // the candidates and the writing agent chooses explicitly.
 export function createMemory({
-  pool, embed, updateKnowledge, supersede, onTextChange = () => {},
+  pool, embed, updateMemory, supersede, onTextChange = () => {},
   decisionSimilarity = 0.88, similarSimilarity = 0.75, slug = projectSlug,
 }) {
   function prepare(input) {
@@ -120,7 +120,7 @@ export function createMemory({
 
     if (verb === "noop") return { action: "noop", warnings };
     if (verb === "update") {
-      const row = await updateKnowledge(target, patchFrom(fields, input));
+      const row = await updateMemory(target, patchFrom(fields, input));
       if (!row) throw new MemoryError(msg("error.not_found"), 404);
       return { action: "updated", ...row, warnings };
     }
@@ -144,7 +144,7 @@ export function createMemory({
         [fields.project],
       );
       if (rows[0]) {
-        const row = await updateKnowledge(rows[0].id, patchFrom(fields, input));
+        const row = await updateMemory(rows[0].id, patchFrom(fields, input));
         return { action: "updated", ...row, warnings };
       }
     }
@@ -202,7 +202,7 @@ export function createMemory({
     const fields = { type: "estado", project: name, title: title || msg("state.title", { project: name }, MEMORY_LANGUAGE), content, summary };
     if (rows[0]) {
       const { fields: clean, warnings } = prepare({ ...fields, title: title || rows[0].title });
-      const row = await updateKnowledge(rows[0].id, { content: clean.content, title: clean.title, summary: clean.summary });
+      const row = await updateMemory(rows[0].id, { content: clean.content, title: clean.title, summary: clean.summary });
       return { action: "updated", ...row, warnings };
     }
     return write({ ...fields, decision: "create" });
@@ -223,7 +223,7 @@ export function createMemory({
     );
     if (!rows[0]) throw new MemoryError(msg("error.not_found"), 404);
     const kept = (rows[0].tags || []).filter((tag) => !Object.values(MODE_TAGS).includes(tag));
-    await updateKnowledge(id, { tags: [MODE_TAGS[mode], ...kept].filter(Boolean) }, { expectedUpdatedAt: rows[0].updated_at });
+    await updateMemory(id, { tags: [MODE_TAGS[mode], ...kept].filter(Boolean) }, { expectedUpdatedAt: rows[0].updated_at });
     return rules();
   }
 

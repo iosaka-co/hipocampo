@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Retrieval benchmark for the knowledge base.
+// Retrieval benchmark for the memory search.
 //
 // Offline (compares configurations with the real vector model and no reranker, on an in-memory PostgreSQL):
 //   node scripts/evaluate.mjs --memories memories.json --cases cases.json [--supersedes supersedes.json]
 //        [--cache vectors.json] [--out report.json]
-// Online (measures a running server; key from MCP_API_KEY or KNOWLEDGE_MCP_TOKEN):
+// Online (measures a running server; key from MCP_API_KEY or HIPOCAMPO_MCP_TOKEN):
 //   node scripts/evaluate.mjs --url http://host:3001 --cases cases.json [--repeat 3] [--no-keys] [--no-rewrite]
 //   --no-keys turns off the keyword/question signal (keys.js) to compare both ways on one deploy.
 //   --no-rewrite turns off the query rewrite of low-confidence searches (retrieval.js), same idea.
@@ -16,7 +16,7 @@
 //   several rounds (--repeat), never by a single one.
 //
 // cases.json: [{ "id": "q01", "query": "...", "expected": ["<uuid>"], "kind": "detail", "outdated": ["<uuid>"] }]
-// memories.json: records as returned by GET /api/knowledge/:id (or the dashboard JSON export).
+// memories.json: records as returned by GET /api/hipocampo/:id (or the dashboard JSON export).
 // Data files stay outside the repository: they contain your memories.
 import fs from "node:fs";
 import os from "node:os";
@@ -82,8 +82,8 @@ function printReport(reports) {
 }
 
 if (args.url) {
-  const key = process.env.MCP_API_KEY || process.env.KNOWLEDGE_MCP_TOKEN;
-  if (!key) throw new Error("Defina MCP_API_KEY ou KNOWLEDGE_MCP_TOKEN.");
+  const key = process.env.MCP_API_KEY || process.env.HIPOCAMPO_MCP_TOKEN;
+  if (!key) throw new Error("Defina MCP_API_KEY ou HIPOCAMPO_MCP_TOKEN.");
   const base = args.url.replace(/\/$/, "");
   const rounds = Math.max(1, Math.floor(Number(args.repeat) || 1));
   const reports = [];

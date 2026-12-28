@@ -3,11 +3,11 @@
 //
 //   node scripts/log-to-cases.mjs --url http://host:3001 [--days 30] [--existing cases.json] --out candidatos.json
 //
-// A search counts as a case when an agent opened (knowledge_get) a memory from its results within
+// A search counts as a case when an agent opened (hipocampo_get) a memory from its results within
 // 30 minutes: the opened memory is taken as the expected answer. Candidates are a starting point,
 // not ground truth: review each one before adding it to the cases file (an agent may open a memory
 // that did not answer, or the answer may be in a memory that was never returned). Repeated questions
-// are merged; questions already in --existing are skipped. Key from MCP_API_KEY or KNOWLEDGE_MCP_TOKEN.
+// are merged; questions already in --existing are skipped. Key from MCP_API_KEY or HIPOCAMPO_MCP_TOKEN.
 // The output contains your questions: keep it outside the repository.
 import fs from "node:fs";
 import { parseArgs } from "node:util";
@@ -16,8 +16,8 @@ const { values: args } = parseArgs({
   options: { url: { type: "string" }, days: { type: "string", default: "30" }, existing: { type: "string" }, out: { type: "string" } },
 });
 if (!args.url || !args.out) throw new Error("Informe --url e --out.");
-const key = process.env.MCP_API_KEY || process.env.KNOWLEDGE_MCP_TOKEN;
-if (!key) throw new Error("Defina MCP_API_KEY ou KNOWLEDGE_MCP_TOKEN.");
+const key = process.env.MCP_API_KEY || process.env.HIPOCAMPO_MCP_TOKEN;
+if (!key) throw new Error("Defina MCP_API_KEY ou HIPOCAMPO_MCP_TOKEN.");
 
 const base = args.url.replace(/\/$/, "");
 const response = await fetch(`${base}/api/search-log?opened=1&limit=2000&days=${Number(args.days) || 30}`, {

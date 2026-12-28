@@ -20,9 +20,9 @@ test("the MCP texts have the same tools and fields in every language, each in it
     assert.deepEqual(Object.keys(MCP_TEXT[lang].fields), Object.keys(MCP_TEXT.pt.fields));
     assert.equal(MCP_TEXT[lang].instructions.length, MCP_TEXT.pt.instructions.length);
   }
-  assert.match(MCP_TEXT.pt.tools.knowledge_write, /Escreva em português/u);
-  assert.match(MCP_TEXT.es.tools.knowledge_write, /Escribe en español/u);
-  assert.match(MCP_TEXT.en.tools.knowledge_write, /Write in plain English/u);
+  assert.match(MCP_TEXT.pt.tools.hipocampo_write, /Escreva em português/u);
+  assert.match(MCP_TEXT.es.tools.hipocampo_write, /Escribe en español/u);
+  assert.match(MCP_TEXT.en.tools.hipocampo_write, /Write in plain English/u);
 });
 
 test("msg fills values, falls back to Portuguese and never leaves a known value unfilled", () => {

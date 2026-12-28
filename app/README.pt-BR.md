@@ -15,20 +15,20 @@ API REST e servidor MCP do Hipocampo, com embeddings locais BGE-M3.
 
 | Ferramenta | Uso |
 | --- | --- |
-| `knowledge_search` | Busca híbrida (significado, texto e as palavras-chave e perguntas de cada memória) com filtros de projeto, tipo e globais. Cada resultado traz `rerank_score` e `links`. |
-| `knowledge_get` | Registro completo pelo id inteiro ou pelos 8 primeiros caracteres (como as memórias citam umas às outras), com `links`. |
-| `knowledge_list` | Lista sem consulta, por atualização, importância ou criação, com trecho de 280 caracteres. Ideal para retomar um projeto. |
-| `knowledge_related` | Primeiro as ligações explícitas (cita, é citada, substitui, foi substituída; campo `relation`), depois as memórias mais parecidas pelo significado (`relation: "parecida"`). |
-| `knowledge_write` | Grava uma memória com tipo, `summary` e `tags`. Se houver vizinha com similaridade ≥ 0,88 no mesmo projeto, não grava e responde `action: "needs_decision"` com as candidatas; o agente reenvia com `decision` (`update:<id>`, `supersede:<id>`, `create` ou `noop`). Devolve `warnings` do lint. |
-| `knowledge_update` | Atualiza só os campos enviados (detalhes abaixo); `verified: true` registra que a memória foi conferida. |
-| `knowledge_state` | Lê ou grava o estado do projeto (uma memória `estado` por projeto, sobrescrita). Sem `content`, devolve o estado e as memórias essenciais. |
-| `knowledge_review` | Fila de curadoria com motivo e ação sugerida (detalhes abaixo). |
+| `hipocampo_search` | Busca híbrida (significado, texto e as palavras-chave e perguntas de cada memória) com filtros de projeto, tipo e globais. Cada resultado traz `rerank_score` e `links`. |
+| `hipocampo_get` | Registro completo pelo id inteiro ou pelos 8 primeiros caracteres (como as memórias citam umas às outras), com `links`. |
+| `hipocampo_list` | Lista sem consulta, por atualização, importância ou criação, com trecho de 280 caracteres. Ideal para retomar um projeto. |
+| `hipocampo_related` | Primeiro as ligações explícitas (cita, é citada, substitui, foi substituída; campo `relation`), depois as memórias mais parecidas pelo significado (`relation: "parecida"`). |
+| `hipocampo_write` | Grava uma memória com tipo, `summary` e `tags`. Se houver vizinha com similaridade ≥ 0,88 no mesmo projeto, não grava e responde `action: "needs_decision"` com as candidatas; o agente reenvia com `decision` (`update:<id>`, `supersede:<id>`, `create` ou `noop`). Devolve `warnings` do lint. |
+| `hipocampo_update` | Atualiza só os campos enviados (detalhes abaixo); `verified: true` registra que a memória foi conferida. |
+| `hipocampo_state` | Lê ou grava o estado do projeto (uma memória `estado` por projeto, sobrescrita). Sem `content`, devolve o estado e as memórias essenciais. |
+| `hipocampo_review` | Fila de curadoria com motivo e ação sugerida (detalhes abaixo). |
 
 Clientes MCP precisam reconectar para enxergar ferramentas novas. `GET /api/state/:project`
-devolve o mesmo que `knowledge_state` sem `content`, para scripts e para o hook do Claude Code
+devolve o mesmo que `hipocampo_state` sem `content`, para scripts e para o hook do Claude Code
 (veja `integrations/claude-code`).
 
-`knowledge_search` aceita `home` (o projeto de quem busca): todos os projetos continuam na
+`hipocampo_search` aceita `home` (o projeto de quem busca): todos os projetos continuam na
 busca, mas os do `home` ganham um bônus pequeno (`HOME_BOOST` em `src/search.js`, decide só
 empates) e os resultados de outro projeto vêm com `other_project: true`. `project` continua
 restringindo a um projeto e ao global. Por padrão o MCP devolve resultados curtos (id curto,
@@ -68,15 +68,15 @@ noturno.
   decisões e armadilhas sobem um pouco, a importância conta, episódios descem e
   episódios vencidos descem bastante. Os resultados trazem `age_days`, `stale`
   (sem confirmação há 90 dias) e `expired`.
-- **Fila de curadoria** (`knowledge_review` e `GET /api/review`): memórias
+- **Fila de curadoria** (`hipocampo_review` e `GET /api/review`): memórias
   grandes ou com vários assuntos, palavras grudadas, frases que envelhecem,
   duplicatas (≥ 0,9), possíveis contradições (≥ 0,8 com números ou versões
   diferentes), tipo antigo, episódio vencido, sem confirmação há 90 dias, nunca
   usada em 60 dias, sem vetor e mais de um estado por projeto. O painel mostra a
   fila em **Saúde da memória**.
-- O painel (`POST /api/knowledge`) nunca é bloqueado pela decisão: a pessoa
+- O painel (`POST /api/hipocampo`) nunca é bloqueado pela decisão: a pessoa
   já vê as parecidas. As regras que o instalador entrega aos agentes estão em
-  [integrations/claude-code/regras-knowledge.md](../integrations/claude-code/regras-knowledge.md)
+  [integrations/claude-code/regras-hipocampo.md](../integrations/claude-code/regras-hipocampo.md)
   (e nas versões `.es.md` e `.en.md`).
 
 ## Claude Haiku (opcional)
@@ -159,7 +159,7 @@ Mantém a memória organizada de dentro do servidor, sem depender de agente exte
    grudadas o modelo também aponta as que são nomes de código (`naAgencia`, `NaN`): essas
    ficam como estão e vão para `metadata.nomes_de_codigo`, que o lint passa a respeitar.
 4. O estado de cada projeto (tipo `estado`) nunca é dividido nem reescrito pelo
-   curador: ele é sobrescrito a cada sessão por `knowledge_state` e, dividido, o
+   curador: ele é sobrescrito a cada sessão por `hipocampo_state` e, dividido, o
    projeto ficaria sem estado (`skipTask` em `src/curator.js`). Pelo mesmo motivo o lint não marca "vários assuntos" no estado.
 5. Originais são substituídas, nunca apagadas. O histórico fica em
    `knowledge_curator_runs` e aparece em `GET /api/curator` e no painel.
@@ -227,19 +227,19 @@ e revisa pendências a cada 10 minutos. `/health` mostra `chunksPending`,
 
 ### Memórias substituídas
 
-`knowledge_supersede` (ou `POST /api/knowledge/:id/supersede` com
+`hipocampo_supersede` (ou `POST /api/hipocampo/:id/supersede` com
 `{ "supersededBy": "<uuid>" }`) marca a memória antiga com status `superseded`
-e `superseded_by`. Ela sai da busca, mas `knowledge_get` continua mostrando o
+e `superseded_by`. Ela sai da busca, mas `hipocampo_get` continua mostrando o
 link para a vigente (`superseded_by_title`) e a vigente lista o que substituiu
 (`supersedes`). Reativar ou arquivar a antiga remove o link.
 
 ### Ligações entre memórias
 
 As memórias citam umas às outras pelos 8 primeiros caracteres do id ("detalhes na
-decisão 0cf115d0"). `knowledge_get` e `GET /api/knowledge/:id` aceitam esse id curto
+decisão 0cf115d0"). `hipocampo_get` e `GET /api/hipocampo/:id` aceitam esse id curto
 (se ele for ambíguo, a resposta lista as candidatas) e devolvem `links`: as memórias
 que esta cita, as que a citam e as versões da cadeia de substituição. Os resultados de
-`knowledge_search` trazem os mesmos `links`, e `knowledge_related` lista essas
+`hipocampo_search` trazem os mesmos `links`, e `hipocampo_related` lista essas
 ligações antes das vizinhas por significado. Não há grafo por similaridade: em
 avaliação controlada (arXiv 2601.01280), ligar memórias só por semelhança piorou a
 busca, enquanto ligações explícitas ajudam a seguir uma decisão até a regra que dela
@@ -247,9 +247,9 @@ nasceu.
 
 ### Registro das buscas
 
-Cada `knowledge_search` feito por um agente (via MCP) grava em `knowledge_search_log` a
+Cada `hipocampo_search` feito por um agente (via MCP) grava em `knowledge_search_log` a
 pergunta, o projeto, os ids devolvidos, a nota do primeiro e o tempo; um
-`knowledge_get` de um desses ids nos 30 minutos seguintes entra em `opened_ids`. Buscas
+`hipocampo_get` de um desses ids nos 30 minutos seguintes entra em `opened_ids`. Buscas
 sem nenhum resultado aberto, ou repetidas com outras palavras, são o material para
 novas perguntas da avaliação. A rota REST `/api/search` (avaliação e scripts) não
 grava nem conta uso, salvo com `origin: "hook"` (hooks do Claude Code). `GET /api/search-log?days=30&opened=1` devolve o registro, e

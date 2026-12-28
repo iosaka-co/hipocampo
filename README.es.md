@@ -23,17 +23,17 @@ En cada push, el CI instala Hipocampo desde cero y graba 101 memorias ficticias 
 
 | Tipo de pregunta | Preguntas | Primer resultado | Top 3 |
 |---|---:|---:|---:|
-| Mismo sentido, otras palabras | 53 | 72% | 94% |
-| Un detalle del texto | 18 | 94% | 94% |
+| Mismo sentido, otras palabras | 53 | 77% | 92% |
+| Un detalle del texto | 18 | 83% | 94% |
 | Solo algunas palabras clave | 15 | 100% | 100% |
-| Un identificador del código, como `ERR_STOCK_LOCK` | 20 | 90% | 100% |
+| Un identificador del código, como `ERR_STOCK_LOCK` | 20 | 80% | 100% |
 | Memoria actual, no la que reemplazó | 11 | 100% | 100% |
 | Pregunta en otro idioma | 33 | 39% | 64% |
 | Sin acentos | 11 | 100% | 100% |
 | Otro proyecto trata el mismo tema | 15 | 87% | 93% |
 | **Todas con respuesta** | **176** | **77%** | **90%** |
 
-Con 176 preguntas, el acierto real en el top 3 está entre 85% y 94% (intervalo de confianza del 95%). Una memoria reemplazada nunca salió primera. Sin clave los resultados no tienen nota, así que los hooks se quedan en silencio en todas las preguntas y el agente tiene que buscar. El punto débil es la pregunta en un idioma para una memoria escrita en otro. Las preguntas y las memorias están en [scripts/search-quality.json](scripts/search-quality.json). Para medirlo en tu computadora, ejecuta `node scripts/search-quality.mjs` en una instalación desechable, porque graba las memorias ficticias en la base de datos.
+Con 176 preguntas, el acierto real en el top 3 está entre 84% y 93% (intervalo de confianza del 95%). Una memoria reemplazada nunca salió primera. Sin clave los resultados no tienen nota, así que los hooks se quedan en silencio en todas las preguntas y el agente tiene que buscar. El punto débil es la pregunta en un idioma para una memoria escrita en otro. Las preguntas y las memorias están en [scripts/search-quality.json](scripts/search-quality.json). Para medirlo en tu computadora, ejecuta `node scripts/search-quality.mjs` en una instalación desechable, porque graba las memorias ficticias en la base de datos.
 
 ## Instalar en tu computadora
 

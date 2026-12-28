@@ -235,7 +235,7 @@ const PART_SCHEMA = {
 
 // Tasks the model must not do on this memory.
 export function skipTask(kind, e) {
-  // The state is overwritten every session through knowledge_state; split, it would vanish
+  // The state is overwritten every session through hipocampo_state; split, it would vanish
   // (11/11/2026 and 12/11/2026 the curator split two states into facts and episodes).
   if (e.type === "estado" && ["too_long", "many_subjects", "long", "ephemeral"].includes(kind)) return true;
   // "Long" alone only matters when it is really long; otherwise the memory is fine.
@@ -253,7 +253,7 @@ const MOVED = {
 };
 
 export function createCurator({
-  pool, memory, updateKnowledge, supersede, llm = null, log = console.log,
+  pool, memory, updateMemory, supersede, llm = null, log = console.log,
   maxTasks = 8, maxMinutes = 150, retryDays = 7, language = MEMORY_LANGUAGE,
 }) {
   const L = LANGUAGES[language];
@@ -280,7 +280,7 @@ export function createCurator({
       if (!TYPES[e.type] && normalizeType(e.type)) patch.type = normalizeType(e.type);
       if (!e.summary) patch.summary = deriveSummary(e.content);
       if (Object.keys(patch).length) {
-        await updateKnowledge(e.id, patch);
+        await updateMemory(e.id, patch);
         run.actions.push({ ...(patch.type ? say("curator.type_changed", { from: e.type, to: patch.type }) : say("curator.summary_created")), id: e.id, title: e.title });
       }
     }
@@ -335,7 +335,7 @@ export function createCurator({
     if (result.problems) return result;
     const metadata = { ...(e.metadata || {}), curador: { corrigiu: "palavras grudadas", em: new Date().toISOString() } };
     if (result.code.length) metadata.nomes_de_codigo = [...new Set([...known, ...result.code])];
-    await updateKnowledge(e.id, { content: result.content, metadata }, { expectedUpdatedAt: e.updated_at });
+    await updateMemory(e.id, { content: result.content, metadata }, { expectedUpdatedAt: e.updated_at });
     return result.real.length ? say("curator.separated_words") : say("curator.marked_code", { names: result.code.join(", ") });
   };
 
@@ -349,7 +349,7 @@ export function createCurator({
     let { out, problems } = await attempt();
     if (problems.length) ({ out, problems } = await attempt(retryNote(problems)));
     if (problems.length) return { problems };
-    await updateKnowledge(e.id, { content: clean(out.content), metadata: { ...(e.metadata || {}), curador: { corrigiu: "frases que envelhecem", em: new Date().toISOString() } } }, { expectedUpdatedAt: e.updated_at });
+    await updateMemory(e.id, { content: clean(out.content), metadata: { ...(e.metadata || {}), curador: { corrigiu: "frases que envelhecem", em: new Date().toISOString() } } }, { expectedUpdatedAt: e.updated_at });
     await appendState(e.project, (out.andamento || []).map(clean).filter(Boolean), e.title);
     return say("curator.moved_progress");
   };

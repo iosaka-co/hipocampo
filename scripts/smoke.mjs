@@ -40,14 +40,14 @@ check(!("lastError" in appHealth.body) && !("config" in appHealth.body), "app /h
 const appDetails = await json(`${APP}/health`, { headers: KEY });
 check(Object.keys(appDetails.body).length > Object.keys(appHealth.body).length, "app /health with the key shows the details");
 const dashHealth = await json(`${DASH}/health`);
-check(dashHealth.status === 200 && dashHealth.body.ok === true && !("knowledgeServer" in dashHealth.body), "dashboard /health answers ok, without internal addresses");
+check(dashHealth.status === 200 && dashHealth.body.ok === true && !("hipocampoServer" in dashHealth.body), "dashboard /health answers ok, without internal addresses");
 
 step("API key");
-check((await json(`${APP}/api/knowledge/00000000`)).status === 401, "the API refuses requests without the key");
+check((await json(`${APP}/api/hipocampo/00000000`)).status === 401, "the API refuses requests without the key");
 
 step("Write");
 const stamp = new Date().toISOString().slice(0, 10).split("-").reverse().join("/");
-const kept = await post(`${APP}/api/knowledge`, {
+const kept = await post(`${APP}/api/hipocampo`, {
   project: "smoke-test", type: "fato", title: "Smoke test: the lighthouse keeper paints the door green",
   content: `Fictional memory written by scripts/smoke.mjs on ${stamp}: the lighthouse keeper of the test island paints the lighthouse door green every spring, using exactly three coats of paint.`,
   summary: "Fictional fact used by the smoke test.", tags: ["smoke-test"],
@@ -66,7 +66,7 @@ check(found, "search finds the memory");
 
 step(`Search order (${env.ANTHROPIC_API_KEY ? "Claude Haiku" : "no ANTHROPIC_API_KEY: RRF, and no second model"})`);
 // The reranker only reorders two or more results, so a second fictional memory joins the first.
-const second = await post(`${APP}/api/knowledge`, {
+const second = await post(`${APP}/api/hipocampo`, {
   project: "smoke-test", type: "fato", title: "Smoke test: the ferry to the test island",
   content: `Fictional memory written by scripts/smoke.mjs on ${stamp}: the ferry to the test island leaves at seven and carries the paint for the lighthouse door.`,
 }, KEY);
@@ -87,20 +87,24 @@ check(init.status === 200 && init.body.result?.serverInfo, `MCP initialize (${in
 check((await json(`${APP}/mcp`, { method: "POST", headers: { ...MCP_HEADERS, Authorization: "Bearer wrong" }, body: "{}" })).status === 401, "MCP refuses a wrong key");
 const tools = await rpc(2, "tools/list", {});
 const names = (tools.body.result?.tools || []).map((t) => t.name);
-check(["knowledge_search", "knowledge_write", "knowledge_get", "knowledge_state"].every((n) => names.includes(n)), `MCP lists ${names.length} tools`);
-const viaMcp = await rpc(3, "tools/call", { name: "knowledge_search", arguments: { query: "what colour is the lighthouse door", project: "smoke-test" } });
+check(["hipocampo_search", "hipocampo_write", "hipocampo_get", "hipocampo_state"].every((n) => names.includes(n)), `MCP lists ${names.length} tools`);
+const viaMcp = await rpc(3, "tools/call", { name: "hipocampo_search", arguments: { query: "what colour is the lighthouse door", project: "smoke-test" } });
 const mcpText = (viaMcp.body.result?.content || []).map((c) => c.text).join("\n");
-check(!viaMcp.body.result?.isError && mcpText.includes(String(kept.body.id).slice(0, 8)), "knowledge_search over MCP finds the memory");
+check(!viaMcp.body.result?.isError && mcpText.includes(String(kept.body.id).slice(0, 8)), "hipocampo_search over MCP finds the memory");
+// Agents connected before 2.0.0 still use the name "knowledge" (2.0.0 only stopped showing it).
+const byOldTool = await rpc(4, "tools/call", { name: "knowledge_get", arguments: { id: kept.body.id } }); // before 2.0.0
+check(!byOldTool.body.result?.isError && JSON.stringify(byOldTool.body.result || "").includes("lighthouse"), "a tool still answers by its old name");
+check((await json(`${APP}/api/knowledge/${kept.body.id}`, { headers: KEY })).body.id === kept.body.id, "the old route still answers"); // before 2.0.0
 
 step("Simultaneous users");
 // Several agents at once: writes, searches and MCP calls in flight together must all succeed.
 const together = await Promise.all([
-  ...[1, 2, 3, 4, 5, 6].map((i) => post(`${APP}/api/knowledge`, {
+  ...[1, 2, 3, 4, 5, 6].map((i) => post(`${APP}/api/hipocampo`, {
     project: "smoke-test", type: "fato", decision: "create", title: `Smoke test: simultaneous writer number ${i}`,
     content: `Fictional memory ${i} written at the same time as five others by scripts/smoke.mjs on ${stamp}.`,
   }, KEY, 10 * 60000)),
   ...[1, 2, 3, 4, 5, 6].map(() => post(`${APP}/api/search`, { query: "lighthouse door", project: "smoke-test" }, KEY, 10 * 60000)),
-  ...[11, 12].map((id) => rpc(id, "tools/call", { name: "knowledge_search", arguments: { query: "lighthouse", project: "smoke-test" } })),
+  ...[11, 12].map((id) => rpc(id, "tools/call", { name: "hipocampo_search", arguments: { query: "lighthouse", project: "smoke-test" } })),
 ]);
 const statuses = together.map((r) => r.status);
 check(statuses.every((s) => s === 200 || s === 201) && together.slice(0, 6).every((r) => r.body.id), `14 simultaneous requests all succeeded (${statuses.join(" ")})`);
@@ -124,7 +128,7 @@ if (COMPOSE) {
   // Enough rows (each carries a 1024-number vector) that pg_restore's output no longer fits in the
   // pipe buffers: a restore that fails halfway must still stop pg_restore instead of leaving it blocked.
   for (let i = 1; i <= 24; i++) {
-    const r = await post(`${APP}/api/knowledge`, {
+    const r = await post(`${APP}/api/hipocampo`, {
       project: "smoke-test", type: "fato", decision: "create", title: `Smoke test: filler memory number ${i}`,
       content: `Fictional filler memory ${i} written by scripts/smoke.mjs on ${stamp} so the backup is large; lighthouse number ${i * 7}.`,
     }, KEY, 10 * 60000);
@@ -135,7 +139,7 @@ if (COMPOSE) {
 const dump = await fetch(`${DASH}/dashboard/api/backup/export`, { method: "POST", headers: session, signal: AbortSignal.timeout(600000) });
 const bytes = Buffer.from(await dump.arrayBuffer());
 check(dump.status === 200 && bytes.subarray(0, 5).toString() === "PGDMP", `backup exported (${bytes.length} bytes)`);
-const later = await post(`${APP}/api/knowledge`, {
+const later = await post(`${APP}/api/hipocampo`, {
   project: "smoke-test", type: "fato", title: "Smoke test: a memory written after the backup",
   content: `Fictional memory written by scripts/smoke.mjs on ${stamp} after the backup was exported; the restore must remove it again.`,
 });
@@ -165,14 +169,14 @@ if (COMPOSE) {
   await new Promise((res) => setTimeout(res, 2000));
   const left = spawnSync("docker", ["compose", "-f", COMPOSE, "exec", "-T", "dashboard", "pgrep", "-x", "pg_restore"], { encoding: "utf8" });
   check(left.status === 1, `no pg_restore is left running after the failed restore (${left.stdout.trim() || "none"})`);
-  check((await json(`${APP}/api/knowledge/${later.body.id}`, { headers: KEY })).status === 200, "after the failed restore every memory is still there");
+  check((await json(`${APP}/api/hipocampo/${later.body.id}`, { headers: KEY })).status === 200, "after the failed restore every memory is still there");
 }
 const validated = await json(`${DASH}/dashboard/api/backup/validate`, { method: "POST", headers: { ...session, "Content-Type": "application/octet-stream", "X-File-Name": "smoke.dump" }, body: bytes, timeout: 600000 });
 check(validated.status === 200 && validated.body.token, `backup validated (${validated.body.summary?.entries} memories in the file)`);
 const restored = await post(`${DASH}/dashboard/api/backup/restore`, { token: validated.body.token, confirm: "RESTAURAR" }, session, 600000);
 check(restored.status === 200 && restored.body.ok, `backup restored in ${restored.body.seconds} s`);
-check((await json(`${APP}/api/knowledge/${kept.body.id}`, { headers: KEY })).status === 200, "the memory from before the backup is back");
-check((await json(`${APP}/api/knowledge/${later.body.id}`, { headers: KEY })).status === 404, "the memory written after the backup is gone");
+check((await json(`${APP}/api/hipocampo/${kept.body.id}`, { headers: KEY })).status === 200, "the memory from before the backup is back");
+check((await json(`${APP}/api/hipocampo/${later.body.id}`, { headers: KEY })).status === 404, "the memory written after the backup is gone");
 
 if (COMPOSE) {
   step("Database connection dropped");
@@ -189,7 +193,7 @@ if (COMPOSE) {
   }
   check(health.body?.ok === true, "the app answers again after the database came back");
   check(restarts() === before, `the app did not crash when its connections dropped (${before} -> ${restarts()})`);
-  check((await json(`${APP}/api/knowledge/${kept.body.id}`, { headers: KEY })).status === 200, "the app reads memories again");
+  check((await json(`${APP}/api/hipocampo/${kept.body.id}`, { headers: KEY })).status === 200, "the app reads memories again");
 }
 
 console.log("\nSMOKE TEST PASSED");

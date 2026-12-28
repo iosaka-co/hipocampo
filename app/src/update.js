@@ -25,8 +25,8 @@ export function checkDates({ valid_from, expires_at }) {
 // Keep the public REST/MCP result stable; revision/embedding state stay internal.
 // expectedUpdatedAt (the updated_at the caller read, Date or ISO text): refuse when the memory changed since.
 // Compared in milliseconds, the precision JSON and JavaScript dates keep.
-export function createKnowledgeUpdater({ pool, embed }) {
-  return async function updateKnowledge(id, patch, { expectedUpdatedAt } = {}) {
+export function createUpdater({ pool, embed }) {
+  return async function updateMemory(id, patch, { expectedUpdatedAt } = {}) {
     checkDates(patch);
     const changed = columns.filter(key => patch[key] !== undefined && patch[key] !== null);
     for (let attempt = 0; attempt < 3; attempt++) {

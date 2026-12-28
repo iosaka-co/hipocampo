@@ -14,7 +14,7 @@ const arg = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}
 const APP = arg("app", "http://127.0.0.1:3001");
 const MIN = Number(arg("min", "0.85"));
 const MAX_FALSE = Number(arg("max-false", "0.2"));
-// The hooks show a memory only at or above this score (KNOWLEDGE_HOOK_MIN_SCORE).
+// The hooks show a memory only at or above this score (HIPOCAMPO_HOOK_MIN_SCORE).
 const HOOK_SCORE = Number(arg("hook-score", "0.6"));
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
 const env = existsSync(envFile) ? Object.fromEntries(readFileSync(envFile, "utf8")
@@ -32,7 +32,7 @@ async function call(path, body) {
 const ids = {};
 const write = async (m, decision) => {
   const { key, replacedBy, project = "quality-test", ...fields } = m;
-  ids[key] = (await call("/api/knowledge", { ...fields, project, tags: [project], decision })).id;
+  ids[key] = (await call("/api/hipocampo", { ...fields, project, tags: [project], decision })).id;
   if (!ids[key]) throw new Error(`no id for ${key}`);
 };
 for (const m of data.supersedes) await write(m, "create");
@@ -74,7 +74,7 @@ const answerable = rows.filter((r) => r.expected);
 const unanswerable = rows.filter((r) => !r.expected);
 const scored = rows.some((r) => r.top !== null);
 // The hooks would show the right memory: in the top 3 with a score at or above the threshold.
-// Same rule as pick() in integrations/claude-code/knowledge-lib.mjs.
+// Same rule as pick() in integrations/claude-code/hipocampo-lib.mjs.
 const shown = (r, t) => inTop3(r) && (r.score ?? 0) >= t;
 const falseAlarm = (r, t) => (r.top ?? 0) >= t;
 

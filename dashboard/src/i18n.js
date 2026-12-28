@@ -38,21 +38,21 @@ Servidor: {url}
 
 1. Confira com node --version que o Node.js é 22 ou mais novo.
 2. Peça para eu abrir o painel do Hipocampo na aba Instalação, clicar em "Copiar chave" e responder "pronto". Espere a minha resposta.
-3. Grave a chave que está na área de transferência na variável de ambiente do usuário KNOWLEDGE_MCP_TOKEN, sem exibi-la, e depois limpe a área de transferência:
-   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
-   - macOS: printf 'export KNOWLEDGE_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
+3. Grave a chave que está na área de transferência na variável de ambiente do usuário HIPOCAMPO_MCP_TOKEN, sem exibi-la, e depois limpe a área de transferência:
+   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
+   - macOS: printf 'export HIPOCAMPO_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
    - Linux: o mesmo do macOS, com xclip -o -selection clipboard no lugar de pbpaste e ~/.bashrc no lugar de ~/.zshrc.
 4. Baixe o instalador e rode:
    - Windows (PowerShell):
      $d = "$HOME\\.hipocampo"; New-Item -ItemType Directory -Force $d | Out-Null
-     $t = [Environment]::GetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', 'User')
+     $t = [Environment]::GetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', 'User')
      Invoke-WebRequest "{url}/api/install/install.mjs" -Headers @{ Authorization = "Bearer $t" } -OutFile "$d\\install.mjs"
      node "$d\\install.mjs" --setup --language=pt --url={url}
    - macOS ou Linux (depois de carregar o ~/.zshrc ou ~/.bashrc):
-     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $KNOWLEDGE_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=pt --url={url}
-   O instalador baixa os hooks e as regras, conecta o MCP knowledge nos três programas, grava KNOWLEDGE_URL no Claude Code, põe as regras da memória nas instruções globais de cada um e testa o servidor. Rodar de novo só atualiza; ele guarda uma cópia dos arquivos que muda.
+     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $HIPOCAMPO_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=pt --url={url}
+   O instalador baixa os hooks e as regras, conecta o MCP hipocampo nos três programas, grava HIPOCAMPO_URL no Claude Code, põe as regras da memória nas instruções globais de cada um e testa o servidor. Rodar de novo só atualiza; ele guarda uma cópia dos arquivos que muda.
 5. Me mostre o que o instalador respondeu. Se algo falhou, explique o motivo e corrija sem apagar configurações que já existem.
-6. No fim, me diga para: fechar e abrir de novo os três programas (só assim eles leem a chave); no Codex, rodar /hooks e confiar nos hooks do knowledge; e testar perguntando a qualquer um deles "quais regras globais você recebeu da memória?".`;
+6. No fim, me diga para: fechar e abrir de novo os três programas (só assim eles leem a chave); no Codex, rodar /hooks e confiar nos hooks do hipocampo; e testar perguntando a qualquer um deles "quais regras globais você recebeu da memória?".`;
 
 const INSTALL_EN = `Connect this PC to my shared memory (Hipocampo) in Claude Code, Codex and Antigravity. All three and Node.js are already installed; you install the rest. Explain each step in plain English. Never show the server key on screen, in the chat or in logs.
 
@@ -60,21 +60,21 @@ Server: {url}
 
 1. Check with node --version that Node.js is 22 or newer.
 2. Ask me to open the Hipocampo panel on the Install tab, click "Copy key" and reply "done". Wait for my reply.
-3. Save the key that is on the clipboard in the user environment variable KNOWLEDGE_MCP_TOKEN, without displaying it, then clear the clipboard:
-   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
-   - macOS: printf 'export KNOWLEDGE_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
+3. Save the key that is on the clipboard in the user environment variable HIPOCAMPO_MCP_TOKEN, without displaying it, then clear the clipboard:
+   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
+   - macOS: printf 'export HIPOCAMPO_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
    - Linux: same as macOS, with xclip -o -selection clipboard instead of pbpaste and ~/.bashrc instead of ~/.zshrc.
 4. Download the installer and run it:
    - Windows (PowerShell):
      $d = "$HOME\\.hipocampo"; New-Item -ItemType Directory -Force $d | Out-Null
-     $t = [Environment]::GetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', 'User')
+     $t = [Environment]::GetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', 'User')
      Invoke-WebRequest "{url}/api/install/install.mjs" -Headers @{ Authorization = "Bearer $t" } -OutFile "$d\\install.mjs"
      node "$d\\install.mjs" --setup --language=en --url={url}
    - macOS or Linux (after loading ~/.zshrc or ~/.bashrc):
-     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $KNOWLEDGE_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=en --url={url}
-   The installer downloads the hooks and the rules, connects the knowledge MCP in all three programs, saves KNOWLEDGE_URL in Claude Code, adds the memory rules to each one's global instructions and tests the server. Running it again only updates; it keeps a copy of the files it changes.
+     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $HIPOCAMPO_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=en --url={url}
+   The installer downloads the hooks and the rules, connects the hipocampo MCP in all three programs, saves HIPOCAMPO_URL in Claude Code, adds the memory rules to each one's global instructions and tests the server. Running it again only updates; it keeps a copy of the files it changes.
 5. Show me what the installer answered. If something failed, explain why and fix it without deleting settings that already exist.
-6. At the end, tell me to: close and reopen all three programs (only then do they read the key); in Codex, run /hooks and trust the knowledge hooks; and test by asking any of them "which global rules did you get from the memory?".`;
+6. At the end, tell me to: close and reopen all three programs (only then do they read the key); in Codex, run /hooks and trust the hipocampo hooks; and test by asking any of them "which global rules did you get from the memory?".`;
 
 const INSTALL_ES = `Conecta este PC a mi memoria compartida (Hipocampo) en Claude Code, Codex y Antigravity. Los tres y Node.js ya están instalados; lo demás lo instalas tú. Explica cada paso en español sencillo. Nunca muestres la clave del servidor en pantalla, en el chat ni en logs.
 
@@ -82,21 +82,21 @@ Servidor: {url}
 
 1. Comprueba con node --version que Node.js es 22 o más nuevo.
 2. Pídeme que abra el panel de Hipocampo en la pestaña Instalación, haga clic en "Copiar clave" y responda "listo". Espera mi respuesta.
-3. Guarda la clave que está en el portapapeles en la variable de entorno de usuario KNOWLEDGE_MCP_TOKEN, sin mostrarla, y después vacía el portapapeles:
-   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
-   - macOS: printf 'export KNOWLEDGE_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
+3. Guarda la clave que está en el portapapeles en la variable de entorno de usuario HIPOCAMPO_MCP_TOKEN, sin mostrarla, y después vacía el portapapeles:
+   - Windows (PowerShell): [Environment]::SetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', (Get-Clipboard -Raw).Trim(), 'User'); Set-Clipboard -Value ' '
+   - macOS: printf 'export HIPOCAMPO_MCP_TOKEN=%s\\n' "$(pbpaste)" >> ~/.zshrc; printf ' ' | pbcopy
    - Linux: lo mismo que en macOS, con xclip -o -selection clipboard en lugar de pbpaste y ~/.bashrc en lugar de ~/.zshrc.
 4. Descarga el instalador y ejecútalo:
    - Windows (PowerShell):
      $d = "$HOME\\.hipocampo"; New-Item -ItemType Directory -Force $d | Out-Null
-     $t = [Environment]::GetEnvironmentVariable('KNOWLEDGE_MCP_TOKEN', 'User')
+     $t = [Environment]::GetEnvironmentVariable('HIPOCAMPO_MCP_TOKEN', 'User')
      Invoke-WebRequest "{url}/api/install/install.mjs" -Headers @{ Authorization = "Bearer $t" } -OutFile "$d\\install.mjs"
      node "$d\\install.mjs" --setup --language=es --url={url}
    - macOS o Linux (después de cargar ~/.zshrc o ~/.bashrc):
-     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $KNOWLEDGE_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=es --url={url}
-   El instalador descarga los hooks y las reglas, conecta el MCP knowledge en los tres programas, guarda KNOWLEDGE_URL en Claude Code, añade las reglas de la memoria a las instrucciones globales de cada uno y prueba el servidor. Ejecutarlo de nuevo solo actualiza; guarda una copia de los archivos que cambia.
+     mkdir -p ~/.hipocampo && curl -fsS -H "Authorization: Bearer $HIPOCAMPO_MCP_TOKEN" "{url}/api/install/install.mjs" -o ~/.hipocampo/install.mjs && node ~/.hipocampo/install.mjs --setup --language=es --url={url}
+   El instalador descarga los hooks y las reglas, conecta el MCP hipocampo en los tres programas, guarda HIPOCAMPO_URL en Claude Code, añade las reglas de la memoria a las instrucciones globales de cada uno y prueba el servidor. Ejecutarlo de nuevo solo actualiza; guarda una copia de los archivos que cambia.
 5. Muéstrame lo que respondió el instalador. Si algo falló, explica el motivo y corrígelo sin borrar configuraciones que ya existen.
-6. Al final, dime que: cierre y vuelva a abrir los tres programas (solo así leen la clave); en Codex, ejecute /hooks y confíe en los hooks de knowledge; y pruebe preguntando a cualquiera de ellos "¿qué reglas globales recibiste de la memoria?".`;
+6. Al final, dime que: cierre y vuelva a abrir los tres programas (solo así leen la clave); en Codex, ejecute /hooks y confíe en los hooks de hipocampo; y pruebe preguntando a cualquiera de ellos "¿qué reglas globales recibiste de la memoria?".`;
 
 const EN = {
   "Em espera": "Idle",

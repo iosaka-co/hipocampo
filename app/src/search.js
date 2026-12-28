@@ -171,7 +171,7 @@ export function createQueryCache(maxSize = 128) {
 }
 
 // What an agent needs to decide whether to open a memory, at a fraction of the tokens of the
-// whole record: short id (knowledge_get accepts it), where it comes from, why it matched.
+// whole record: short id (hipocampo_get accepts it), where it comes from, why it matched.
 export function compactResult(row, home, passageChars = 600) {
   const passage = String(row.passage || row.summary || "");
   return {
