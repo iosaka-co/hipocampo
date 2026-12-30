@@ -103,7 +103,7 @@ sua conta da Anthropic:
 - **Palavras-chave e perguntas:** uma chamada por memória escreve
   de 8 a 20 palavras-chave (sinônimos, siglas por extenso, nomes em inglês) e de 3 a 6
   perguntas que ela responde (técnica doc2query, "key expansion" do LongMemEval). O
-  texto fica na tabela derivada `knowledge_keys`, nunca na memória, e entra na busca
+  texto fica na tabela derivada `hipocampo_keys`, nunca na memória, e entra na busca
   como um terceiro sinal do RRF (por significado) e como mais uma unidade do índice
   textual. Resolve perguntas feitas com outras palavras, como "revisão de qualidade"
   para uma memória que só diz "QA". É gerado em segundo plano depois dos trechos e
@@ -162,7 +162,7 @@ Mantém a memória organizada de dentro do servidor, sem depender de agente exte
    curador: ele é sobrescrito a cada sessão por `hipocampo_state` e, dividido, o
    projeto ficaria sem estado (`skipTask` em `src/curator.js`). Pelo mesmo motivo o lint não marca "vários assuntos" no estado.
 5. Originais são substituídas, nunca apagadas. O histórico fica em
-   `knowledge_curator_runs` e aparece em `GET /api/curator` e no painel.
+   `hipocampo_curator_runs` e aparece em `GET /api/curator` e no painel.
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
@@ -187,7 +187,7 @@ e desiste de um registro editado durante o cálculo. A resposta informa
 1. **Trechos.** Cada memória também é guardada em trechos de alguns parágrafos
    (~900 caracteres, cortados em fim de frase, repetindo a última frase do
    trecho anterior), cada um com vetor BGE-M3 próprio, na tabela
-   `knowledge_chunks`. Um fato no meio de uma memória longa deixa de ser diluído
+   `hipocampo_chunks`. Um fato no meio de uma memória longa deixa de ser diluído
    pelo resto do texto. Os trechos dependem só do título e do conteúdo: mudar
    projeto, status ou metadata não os recalcula.
 2. **Busca híbrida.** A consulta compara significado (vetor da pergunta contra os
@@ -247,7 +247,7 @@ nasceu.
 
 ### Registro das buscas
 
-Cada `hipocampo_search` feito por um agente (via MCP) grava em `knowledge_search_log` a
+Cada `hipocampo_search` feito por um agente (via MCP) grava em `hipocampo_search_log` a
 pergunta, o projeto, os ids devolvidos, a nota do primeiro e o tempo; um
 `hipocampo_get` de um desses ids nos 30 minutos seguintes entra em `opened_ids`. Buscas
 sem nenhum resultado aberto, ou repetidas com outras palavras, são o material para
@@ -325,7 +325,7 @@ na base real deve ser avaliada com consultas e resultados esperados do projeto.
 
 ```env
 PORT=3000
-DATABASE_URL=postgresql://hipocampo:SUA_SENHA@postgres:5432/knowledge
+DATABASE_URL=postgresql://hipocampo:SUA_SENHA@postgres:5432/hipocampo
 MCP_API_KEY=SUA_CHAVE
 EMBEDDING_MODEL=Xenova/bge-m3
 EMBEDDING_DTYPE=q8

@@ -15,8 +15,8 @@ import { backupFileName, pgEnv, inspectDump, parseArchiveList, entryCounter, res
 // throwaway database (never production), see docs/producao.md.
 const summary = {
   name: "hipocampo_20261126_074900.dump", size: 22_900_000, entries: 968, activeEntries: 807,
-  createdAt: "2026-11-26 10:49:00 UTC", database: "knowledge", serverVersion: "17.6 (Debian 17.6-1.pgdg120+1)",
-  dumpVersion: "17.6", tables: ["public.knowledge_entries", "public.knowledge_chunks", "public.knowledge_keys"], hasEntries: true, vector: true,
+  createdAt: "2026-11-26 10:49:00 UTC", database: "hipocampo", serverVersion: "17.6 (Debian 17.6-1.pgdg120+1)",
+  dumpVersion: "17.6", tables: ["public.hipocampo_entries", "public.hipocampo_chunks", "public.hipocampo_keys"], hasEntries: true, vector: true,
 };
 
 async function fixture(page, { validate = "ok", restore = "ok" } = {}) {
@@ -126,8 +126,8 @@ test("backup: a refused file and a failed restore say that nothing changed; canc
 
 test("backup helpers: file name like deploy/backup.sh, libpq env from the URL, non-dumps refused", async () => {
   expect(backupFileName(new Date("2026-11-26T10:49:05Z"), "America/Sao_Paulo")).toBe("hipocampo_20261126_074905.dump");
-  expect(pgEnv("postgresql://postgres:s%40nha@postgres:5432/knowledge?sslmode=disable")).toEqual({
-    PGHOST: "postgres", PGPORT: "5432", PGUSER: "postgres", PGPASSWORD: "s@nha", PGDATABASE: "knowledge", PGSSLMODE: "disable",
+  expect(pgEnv("postgresql://postgres:s%40nha@postgres:5432/hipocampo?sslmode=disable")).toEqual({
+    PGHOST: "postgres", PGPORT: "5432", PGUSER: "postgres", PGPASSWORD: "s@nha", PGDATABASE: "hipocampo", PGSSLMODE: "disable",
   });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kb-test-"));
   const file = path.join(dir, "x.dump");
@@ -145,14 +145,14 @@ test("backup helpers: the restore list skips the public schema and pgvector, not
     "4200; 0 0 COMMENT - SCHEMA public pg_database_owner",
     "2; 3079 16385 EXTENSION - vector ",
     "4201; 0 0 COMMENT - EXTENSION vector ",
-    "220; 1259 16400 TABLE public knowledge_entries hipocampo",
+    "220; 1259 16400 TABLE public hipocampo_entries hipocampo",
     "221; 1259 16401 TABLE public vector_notes hipocampo",
-    "3500; 0 16400 TABLE DATA public knowledge_entries hipocampo",
+    "3500; 0 16400 TABLE DATA public hipocampo_entries hipocampo",
   ].join("\n");
   expect(restoreList(list).split("\n").filter((l) => !l.startsWith(";"))).toEqual([
-    "220; 1259 16400 TABLE public knowledge_entries hipocampo",
+    "220; 1259 16400 TABLE public hipocampo_entries hipocampo",
     "221; 1259 16401 TABLE public vector_notes hipocampo",
-    "3500; 0 16400 TABLE DATA public knowledge_entries hipocampo",
+    "3500; 0 16400 TABLE DATA public hipocampo_entries hipocampo",
   ]);
 });
 
@@ -161,22 +161,26 @@ test("backup helpers: pg_restore header (date without colon) and active count fr
   const info = parseArchiveList([
     ";",
     "; Archive created at 2026-11-26 10:49:28 UTC",
-    ";     dbname: knowledge",
+    ";     dbname: hipocampo",
     ";     TOC Entries: 120",
     ";     Dumped from database version: 17.12 (Debian 17.12-1.pgdg12+1)",
     ";     Dumped by pg_dump version: 17.12 (Debian 17.12-1.pgdg12+1)",
     ";",
     "2; 3079 16385 EXTENSION - vector ",
-    "220; 1259 16400 TABLE public knowledge_entries postgres",
-    "3500; 0 16400 TABLE DATA public knowledge_entries postgres",
+    "220; 1259 16400 TABLE public hipocampo_entries postgres",
+    "3500; 0 16400 TABLE DATA public hipocampo_entries postgres",
   ].join("\n"));
   expect(info).toMatchObject({
-    createdAt: "2026-11-26 10:49:28 UTC", database: "knowledge", serverVersion: "17.12 (Debian 17.12-1.pgdg12+1)",
-    hasEntries: true, vector: true, tables: ["public.knowledge_entries"],
+    createdAt: "2026-11-26 10:49:28 UTC", database: "hipocampo", serverVersion: "17.12 (Debian 17.12-1.pgdg12+1)",
+    hasEntries: true, vector: true, tables: ["public.hipocampo_entries"],
   });
 
+  // Backups from before 2.1.0 are still accepted; another program's are not.
+  for (const [table, ours] of [["knowledge_entries", true], ["other_entries", false]]) // 2.1.0
+    expect(parseArchiveList(`220; 1259 16400 TABLE public ${table} postgres`).hasEntries).toBe(ours);
+
   const c = entryCounter();
-  ["SET x = 1;", "COPY public.knowledge_entries (id, project, status, content) FROM stdin;",
+  ["SET x = 1;", "COPY public.hipocampo_entries (id, project, status, content) FROM stdin;",
     "a\tp\tactive\ttexto", "b\tp\tsuperseded\toutro", "c\tp\tarchived\tactive", "d\tp\tactive\t\\N", "\\.",
     "COPY outra (status) FROM stdin;", "e\tactive"].forEach(c.line);
   expect(c.counts).toEqual({ total: 4, active: 2 });

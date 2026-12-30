@@ -85,10 +85,10 @@ Una copia en el mismo servidor no sobrevive a la pérdida del servidor. Lleva la
 
 O envíala a un Silo (proyecto open source silo-backups), que guarda el historial fuera del servidor: con `BACKUP_URL` y `BACKUP_TOKEN` en el `.env`, `backup.sh` sube cada archivo en partes (reintentando si se cae la conexión) y solo borra la copia local cuando el Silo la confirma. Si el envío falla, el archivo queda en `backups/` y el script termina con error, que aparece en el log. Los últimos backups pasan a guardarse en el Silo.
 
-Restaurar por línea de comandos en una base vacía:
+Restaurar por línea de comandos en una base vacía, con la app detenida (el nombre después de `-d` es el del final de `DATABASE_URL`):
 
 ```sh
-docker exec -i $(docker compose -f compose.prod.yaml ps -q postgres) pg_restore -U hipocampo -d knowledge --no-owner --no-privileges --no-comments < archivo.dump
+docker exec -i $(docker compose -f compose.prod.yaml ps -q postgres) pg_restore -U hipocampo -d hipocampo --no-owner --no-privileges --no-comments < archivo.dump
 ```
 
 ## Seguridad

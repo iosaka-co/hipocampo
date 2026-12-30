@@ -262,19 +262,19 @@ export function createCurator({
 
   async function record(run) {
     await pool.query(
-      `INSERT INTO knowledge_curator_runs (started_at, finished_at, status, summary) VALUES ($1, now(), $2, $3::jsonb)`,
+      `INSERT INTO hipocampo_curator_runs (started_at, finished_at, status, summary) VALUES ($1, now(), $2, $3::jsonb)`,
       [run.startedAt, run.status, JSON.stringify(run)],
     );
   }
 
   async function deterministic(run) {
     const archived = await pool.query(
-      `UPDATE knowledge_entries SET status = 'archived', updated_at = ${NEXT_REVISION}
+      `UPDATE hipocampo_entries SET status = 'archived', updated_at = ${NEXT_REVISION}
        WHERE type = 'episodio' AND status = 'active' AND expires_at < now() RETURNING id, title`,
     );
     for (const r of archived.rows) run.actions.push({ ...say("curator.archived_episode"), id: r.id, title: r.title });
 
-    const { rows } = await pool.query("SELECT id, type, title, content, summary FROM knowledge_entries WHERE status = 'active'");
+    const { rows } = await pool.query("SELECT id, type, title, content, summary FROM hipocampo_entries WHERE status = 'active'");
     for (const e of rows) {
       const patch = {};
       if (!TYPES[e.type] && normalizeType(e.type)) patch.type = normalizeType(e.type);
@@ -288,7 +288,7 @@ export function createCurator({
     // Identical text twice in the same project: the newer one stays.
     const dupes = await pool.query(
       `SELECT a.id AS old_id, a.title AS old_title, a.content AS old_content, b.id AS new_id, b.content AS new_content
-       FROM knowledge_entries a JOIN knowledge_entries b
+       FROM hipocampo_entries a JOIN hipocampo_entries b
          ON a.project = b.project AND a.id <> b.id AND a.updated_at < b.updated_at
        WHERE a.status = 'active' AND b.status = 'active' AND a.embedding IS NOT NULL AND b.embedding IS NOT NULL
          AND 1 - (a.embedding <=> b.embedding) >= 0.97`,
@@ -305,7 +305,7 @@ export function createCurator({
 
   async function load(id) {
     const { rows } = await pool.query(
-      "SELECT id, project, type, title, content, summary, tags, importance, source, metadata, status, updated_at FROM knowledge_entries WHERE id = $1", [id],
+      "SELECT id, project, type, title, content, summary, tags, importance, source, metadata, status, updated_at FROM hipocampo_entries WHERE id = $1", [id],
     );
     return rows[0];
   }
@@ -313,7 +313,7 @@ export function createCurator({
   async function markFailed(entry, reason) {
     // Merged in the database, so an edit made meanwhile keeps its own metadata.
     const curador = { falhou_em: new Date().toISOString(), motivo: reason.slice(0, 300) };
-    await pool.query("UPDATE knowledge_entries SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('curador', $2::jsonb) WHERE id = $1", [entry.id, JSON.stringify(curador)]);
+    await pool.query("UPDATE hipocampo_entries SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('curador', $2::jsonb) WHERE id = $1", [entry.id, JSON.stringify(curador)]);
   }
 
   async function appendState(project, lines, source) {
@@ -406,7 +406,7 @@ export function createCurator({
       if (written.action === "created") ids.push(written.id);
     }
     const curador = { licoes_em: new Date().toISOString(), licoes: ids };
-    await pool.query("UPDATE knowledge_entries SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('curador', $2::jsonb) WHERE id = $1", [e.id, JSON.stringify(curador)]);
+    await pool.query("UPDATE hipocampo_entries SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('curador', $2::jsonb) WHERE id = $1", [e.id, JSON.stringify(curador)]);
     return { ...say(ids.length ? "curator.lessons" : "curator.no_lessons", { n: ids.length }), parts: ids };
   };
 
@@ -418,7 +418,7 @@ export function createCurator({
     if (!(await llm.ready())) { run.notes.push(say("curator.llm_down", { url: llm.url })); return; }
     // Expired episodes not read yet, newest first; at most half the night, so the queue still moves.
     const { rows: episodes } = await pool.query(
-      `SELECT id FROM knowledge_entries WHERE type = 'episodio' AND status = 'archived' AND expires_at IS NOT NULL
+      `SELECT id FROM hipocampo_entries WHERE type = 'episodio' AND status = 'archived' AND expires_at IS NOT NULL
          AND NOT coalesce(metadata -> 'curador' ? 'licoes_em', false) ORDER BY expires_at DESC LIMIT $1`, [Math.ceil(maxTasks / 2)]);
     const queue = await memory.review({ limit: 500 });
     const order = ["too_long", "many_subjects", "glued_words", "ephemeral", "long"];
@@ -475,7 +475,7 @@ export function createCurator({
   }
 
   async function status() {
-    const { rows } = await pool.query("SELECT summary FROM knowledge_curator_runs ORDER BY started_at DESC LIMIT 10");
+    const { rows } = await pool.query("SELECT summary FROM hipocampo_curator_runs ORDER BY started_at DESC LIMIT 10");
     return { running: Boolean(running), llm: llm ? { url: llm.url, ready: await llm.ready() } : null, runs: rows.map((r) => readable(r.summary)) };
   }
 

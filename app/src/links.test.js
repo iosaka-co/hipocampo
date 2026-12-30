@@ -41,7 +41,7 @@ test("search, links and short ids on a real database", { skip: !PGlite && "PGlit
   const db = new PGlite({ extensions: { vector } });
   await ensureSchema(db, { dimensions: 1024, log: () => {} });
   const insert = (id, title, content, hot, extra = "") => db.query(
-    `INSERT INTO knowledge_entries (id, project, type, title, content, status, importance, embedding${extra ? ", superseded_by" : ""})
+    `INSERT INTO hipocampo_entries (id, project, type, title, content, status, importance, embedding${extra ? ", superseded_by" : ""})
      VALUES ($1, 'p', 'decisao', $2, $3, $4, 5, $5::vector${extra ? ", $6" : ""})`,
     [id, title, content, extra ? "superseded" : "active", vec(hot), ...(extra ? [extra] : [])]);
   await insert(A, "Cache do prompt", "O cache read era 80% do custo.", 1);
@@ -56,7 +56,7 @@ test("search, links and short ids on a real database", { skip: !PGlite && "PGlit
   // Shorter than 8 characters is not looked up at all.
   assert.equal(await links.resolveId("744a"), null);
 
-  const rows = (await db.query("SELECT id, content FROM knowledge_entries WHERE id = ANY($1::uuid[])", [[A, B]])).rows;
+  const rows = (await db.query("SELECT id, content FROM hipocampo_entries WHERE id = ANY($1::uuid[])", [[A, B]])).rows;
   const linked = await links.linksOf(rows);
   assert.deepEqual(linked.get(B).map((l) => [l.id, l.relation]), [[A, "citada por esta"]]);
   const ofA = linked.get(A).map((l) => [l.id, l.relation]);
@@ -64,7 +64,7 @@ test("search, links and short ids on a real database", { skip: !PGlite && "PGlit
   assert.ok(ofA.some(([id, rel]) => id === D && rel === "substituída por esta"));
 
   // A keyword/question row lets a synonym find a memory whose text never uses that word.
-  await db.query(`INSERT INTO knowledge_keys (entry_id, content, source_hash, embedding) VALUES ($1, $2, 'h', $3::vector)`,
+  await db.query(`INSERT INTO hipocampo_keys (entry_id, content, source_hash, embedding) VALUES ($1, $2, 'h', $3::vector)`,
     [C, "Palavras-chave: revisão de qualidade, QA", vec(9)]);
   const run = async (opts) => {
     const sql = buildSearchQuery({ vector: vec(9), query: "revisão de qualidade", limit: 5, ...opts });
@@ -82,7 +82,7 @@ test("an ambiguous prefix asks for more characters", { skip: !PGlite && "PGlite 
   const db = new PGlite({ extensions: { vector } });
   await ensureSchema(db, { dimensions: 1024, log: () => {} });
   for (const id of [B, C.replace("744a0000", "744a5917")]) {
-    await db.query(`INSERT INTO knowledge_entries (id, project, type, title, content) VALUES ($1, 'p', 'fato', 't', 'c')`, [id]);
+    await db.query(`INSERT INTO hipocampo_entries (id, project, type, title, content) VALUES ($1, 'p', 'fato', 't', 'c')`, [id]);
   }
   await assert.rejects(createLinks({ pool: db }).resolveId("744a5917"), AmbiguousIdError);
   await db.close();
@@ -91,17 +91,17 @@ test("an ambiguous prefix asks for more characters", { skip: !PGlite && "PGlite 
 test("keywords are generated once per text and redone when the memory changes", { skip: !PGlite && "PGlite não instalado" }, async () => {
   const db = new PGlite({ extensions: { vector } });
   await ensureSchema(db, { dimensions: 1024, log: () => {} });
-  await db.query(`INSERT INTO knowledge_entries (id, project, type, title, content) VALUES ($1, 'p', 'regra', 'QA', 'Revisar antes do deploy.')`, [A]);
+  await db.query(`INSERT INTO hipocampo_entries (id, project, type, title, content) VALUES ($1, 'p', 'regra', 'QA', 'Revisar antes do deploy.')`, [A]);
   let calls = 0;
   const keys = createKeyIndexer({ pool: db, embed: async () => Array(1024).fill(0.01), expand: async () => { calls++; return { keywords: ["revisão de qualidade"], questions: ["Quando revisar?"] }; }, log: () => {} });
   assert.equal(await keys.pendingCount(), 1);
   assert.deepEqual(await keys.indexPending(), { indexed: 1, failed: 0, remaining: 0 });
   assert.deepEqual(await keys.indexPending(), { indexed: 0, failed: 0, remaining: 0 });
-  await db.query("UPDATE knowledge_entries SET content = 'Revisar antes de cada deploy.' WHERE id = $1", [A]);
+  await db.query("UPDATE hipocampo_entries SET content = 'Revisar antes de cada deploy.' WHERE id = $1", [A]);
   assert.equal(await keys.pendingCount(), 1);
   await keys.indexEntry(A, { onlyIfStale: true });
   assert.equal(calls, 2);
-  const { rows } = await db.query("SELECT content FROM knowledge_keys WHERE entry_id = $1 AND search_vector @@ to_tsquery('simple', 'qualidade')", [A]);
+  const { rows } = await db.query("SELECT content FROM hipocampo_keys WHERE entry_id = $1 AND search_vector @@ to_tsquery('simple', 'qualidade')", [A]);
   assert.equal(rows.length, 1);
   await db.close();
 });
@@ -110,7 +110,7 @@ test("asOf finds what was valid on a past day, including memories superseded lat
   const db = new PGlite({ extensions: { vector } });
   await ensureSchema(db, { dimensions: 1024, log: () => {} });
   const insert = (id, validFrom, status, supersededBy = null) => db.query(
-    `INSERT INTO knowledge_entries (id, project, type, title, content, status, importance, embedding, valid_from, superseded_by)
+    `INSERT INTO hipocampo_entries (id, project, type, title, content, status, importance, embedding, valid_from, superseded_by)
      VALUES ($1, 'p', 'decisao', 'Backup noturno', 'Horário do backup.', $2, 5, $3::vector, $4, $5)`,
     [id, status, vec(1), validFrom, supersededBy]);
   await insert(A, "2026-03-01", "active");

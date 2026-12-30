@@ -149,7 +149,7 @@ await ensureSchema(db, { dimensions: 1024, log: () => {} });
 console.log(`Indexando ${memories.length} memórias…`);
 for (const m of memories) {
   await db.query(
-    `INSERT INTO knowledge_entries (id, project, type, title, content, status, importance, source, metadata, embedding, created_at, updated_at)
+    `INSERT INTO hipocampo_entries (id, project, type, title, content, status, importance, source, metadata, embedding, created_at, updated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::vector,$11,$12)`,
     [m.id, m.project, m.type, m.title, m.content, m.status, m.importance, m.source, JSON.stringify(m.metadata || {}),
       `[${(await embed(`${m.title}\n\n${m.content}`)).join(",")}]`, m.created_at, m.updated_at],
@@ -158,7 +158,7 @@ for (const m of memories) {
 const indexer = createChunkIndexer({ pool: db, embed });
 let indexed;
 do indexed = await indexer.indexPending({ limit: 200 }); while (indexed.remaining > 0 && indexed.indexed > 0);
-const { rows: [chunkStats] } = await db.query("SELECT count(*)::int AS chunks, max(chunk_index) + 1 AS largest FROM knowledge_chunks");
+const { rows: [chunkStats] } = await db.query("SELECT count(*)::int AS chunks, max(chunk_index) + 1 AS largest FROM hipocampo_chunks");
 console.log(`Trechos: ${chunkStats.chunks} (até ${chunkStats.largest} por memória); pendentes ${indexed.remaining}.`);
 if (cacheDirty && args.cache) fs.writeFileSync(args.cache, JSON.stringify(vectorCache));
 
@@ -178,7 +178,7 @@ const legacyCache = createQueryCache();
 async function legacySearch(query) {
   const v = await legacyCache(query, () => embed(query));
   const { rows } = await db.query(`WITH eligible AS MATERIALIZED (
-      SELECT id, embedding, search_vector FROM knowledge_entries WHERE status = 'active'
+      SELECT id, embedding, search_vector FROM hipocampo_entries WHERE status = 'active'
     ), terms AS MATERIALIZED (SELECT CASE WHEN $2 = '' THEN NULL ELSE to_tsquery('simple', $2) END AS q
     ), semantic AS (
       SELECT id, row_number() OVER (ORDER BY embedding <=> $1::vector, id) AS rank
@@ -190,7 +190,7 @@ async function legacySearch(query) {
     ), fused AS (
       SELECT coalesce(s.id, l.id) AS id, coalesce(1.0 / (60 + s.rank), 0) + coalesce(1.0 / (60 + l.rank), 0) AS score
       FROM semantic s FULL OUTER JOIN lexical l ON s.id = l.id
-    ) SELECT e.id FROM fused f JOIN knowledge_entries e ON e.id = f.id
+    ) SELECT e.id FROM fused f JOIN hipocampo_entries e ON e.id = f.id
     ORDER BY f.score DESC, e.importance DESC, e.updated_at DESC, e.id LIMIT $3`, [`[${v.join(",")}]`, legacyLexical(query), LIMIT]);
   return rows.map((r) => r.id);
 }
@@ -206,7 +206,7 @@ if (want("supersede") && args.supersedes) {
   const pairs = JSON.parse(fs.readFileSync(args.supersedes, "utf8"));
   // A memory can be overtaken by several newer ones; the most recent successor wins.
   for (const { old, new: next } of pairs) {
-    await db.query("UPDATE knowledge_entries SET status = 'superseded', superseded_by = $2 WHERE id = $1", [old, next]);
+    await db.query("UPDATE hipocampo_entries SET status = 'superseded', superseded_by = $2 WHERE id = $1", [old, next]);
   }
   reports.push(await runCases("3. + substituídas fora da busca", async (q) => (await passages({ query: q, limit: LIMIT })).results.map((r) => r.id)));
 }

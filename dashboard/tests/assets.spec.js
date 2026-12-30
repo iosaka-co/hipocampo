@@ -74,7 +74,15 @@ test("production server serves the panel, its local fonts and safe headers", asy
     expect(page.headers.get("content-security-policy")).toMatch(/default-src 'self'.*script-src 'self'.*frame-ancestors 'none'/);
     expect(page.headers.get("x-powered-by")).toBeNull();
     const html = await page.text();
-    expect(html).toContain('src="/app.js"');
+    // The files' address carries their version, so a browser never keeps the ones from before an update.
+    const [, folder] = html.match(/src="(\/v-[0-9a-f]{10})\/app\.js"/);
+    expect(html).toContain(`href="${folder}/app.css"`);
+    for (const file of ["app.js", "i18n.js", "app.css"]) {
+      const versioned = await fetch(`http://127.0.0.1:${port}${folder}/${file}`);
+      expect(versioned.status).toBe(200);
+      expect(await versioned.text()).toBe(await (await fetch(`http://127.0.0.1:${port}/${file}`)).text());
+    }
+    expect((await fetch(`http://127.0.0.1:${port}/v-0000000000/app.js`)).status).toBe(404);
     expect(html).not.toContain('type="importmap"');
     expect(html).not.toContain("brain-map");
     const base = `http://127.0.0.1:${port}`;

@@ -86,7 +86,7 @@ Actualiza la app y el panel a la vez: el listado devuelve `{ items, total }` y l
   en un archivo temporal, lo revisa con `pg_restore --list` y lo descarga como `hipocampo_AAAAMMDD_HHMMSS.dump`,
   el mismo archivo que genera el `deploy/backup.sh` opcional. `POST /dashboard/api/backup/validate`
   recibe el archivo (cuerpo binario), revisa el encabezado `PGDMP`, exige la tabla
-  `knowledge_entries` y devuelve el resumen y un token válido por 30 minutos.
+  `hipocampo_entries` y devuelve el resumen y un token válido por 30 minutos.
   `POST /dashboard/api/backup/restore` con `{ token, confirm: "RESTAURAR" }` reemplaza el 100% de los
   datos en una única transacción de `psql` (borra y vuelve a crear el schema `public` y carga el dump);
   cualquier error lo deshace todo. La imagen instala `postgresql17-client`; el temporal se borra al

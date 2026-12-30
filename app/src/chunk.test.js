@@ -30,6 +30,6 @@ test("run-on text without punctuation is cut at word boundaries", () => {
   assert.equal(rebuilt.size, 900);
 });
 
-test("folding removes accents and cedilla like the SQL knowledge_fold()", () => {
+test("folding removes accents and cedilla like the SQL hipocampo_fold()", () => {
   assert.equal(foldText("Configuração DECISÃO Ênfase"), "configuracao decisao enfase");
 });

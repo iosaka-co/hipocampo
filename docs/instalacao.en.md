@@ -88,7 +88,7 @@ docker compose -f compose.local.yaml up -d --build
 
 Do not use `down -v` for maintenance: it removes the volumes and deletes your memories. Export a backup from the Backup screen before important changes. Do not change the PostgreSQL password in `.env` expecting an already initialized volume to pick it up.
 
-**Coming from 1.x:** until version 2.0.0 the MCP, the tools, the variables and the hooks were called `knowledge`. After updating, whatever is already connected keeps working with the old names; the dashboard only asks you to log in again. To move each computer to the new names, repeat the request from the **Install** screen: the installer changes the hooks, the MCP and the names in the rules, and keeps a copy of each file it changes. The database name does not change.
+**Coming from 1.x:** until version 2.0.0 the MCP, the tools, the variables and the hooks were called `knowledge`. After updating, whatever is already connected keeps working with the old names; the dashboard only asks you to log in again. To move each computer to the new names, repeat the request from the **Install** screen: the installer changes the hooks, the MCP and the names in the rules, and keeps a copy of each file it changes. Since 2.1.0 the tables change their names too, by themselves, the first time the program starts: export a backup first. The database of an older install is still called `knowledge`, because the name comes from the end of `DATABASE_URL` in `.env`; do not change it. Only on a new volume, with an `.env` from before 2.1.0, change that ending to `hipocampo`. To go back to 2.0.0, run `deploy/undo-2.1.0.sql` first.
 
 ## Common problems
 

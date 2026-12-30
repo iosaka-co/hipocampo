@@ -44,8 +44,8 @@ export function createKeyIndexer({ pool, embed, expand, log = console.error }) {
   async function indexEntry(id, { onlyIfStale = false } = {}) {
     const { rows } = await pool.query(
       `SELECT e.id, e.project, e.type, e.title, e.summary, e.tags, e.content, ${SOURCE_HASH} AS hash,
-              EXISTS (SELECT 1 FROM knowledge_keys k WHERE k.entry_id = e.id AND k.source_hash = ${SOURCE_HASH}) AS fresh
-       FROM knowledge_entries e WHERE e.id = $1`, [id],
+              EXISTS (SELECT 1 FROM hipocampo_keys k WHERE k.entry_id = e.id AND k.source_hash = ${SOURCE_HASH}) AS fresh
+       FROM hipocampo_entries e WHERE e.id = $1`, [id],
     );
     const entry = rows[0];
     if (!entry) return { indexed: false };
@@ -55,8 +55,8 @@ export function createKeyIndexer({ pool, embed, expand, log = console.error }) {
     const vector = await embed(text);
     // Written only if the memory did not change meanwhile (the next pass picks the new text up).
     const { rowCount } = await pool.query(
-      `INSERT INTO knowledge_keys (entry_id, content, source_hash, embedding, updated_at)
-       SELECT e.id, $2, $3, $4::vector, now() FROM knowledge_entries e WHERE e.id = $1 AND ${SOURCE_HASH} = $3
+      `INSERT INTO hipocampo_keys (entry_id, content, source_hash, embedding, updated_at)
+       SELECT e.id, $2, $3, $4::vector, now() FROM hipocampo_entries e WHERE e.id = $1 AND ${SOURCE_HASH} = $3
        ON CONFLICT (entry_id) DO UPDATE SET content = EXCLUDED.content, source_hash = EXCLUDED.source_hash,
          embedding = EXCLUDED.embedding, updated_at = now()`,
       [id, text, entry.hash, `[${vector.join(",")}]`],
@@ -64,16 +64,16 @@ export function createKeyIndexer({ pool, embed, expand, log = console.error }) {
     return { indexed: rowCount > 0 };
   }
 
-  const STALE = `NOT EXISTS (SELECT 1 FROM knowledge_keys k WHERE k.entry_id = e.id AND k.source_hash = ${SOURCE_HASH})`;
+  const STALE = `NOT EXISTS (SELECT 1 FROM hipocampo_keys k WHERE k.entry_id = e.id AND k.source_hash = ${SOURCE_HASH})`;
   async function pendingCount() {
-    const { rows } = await pool.query(`SELECT count(*)::int AS pending FROM knowledge_entries e WHERE e.status = 'active' AND ${STALE}`);
+    const { rows } = await pool.query(`SELECT count(*)::int AS pending FROM hipocampo_entries e WHERE e.status = 'active' AND ${STALE}`);
     return rows[0].pending;
   }
 
   // Active memories only: superseded ones never appear in search.
   async function indexPending({ limit = 10 } = {}) {
     const { rows } = await pool.query(
-      `SELECT e.id FROM knowledge_entries e WHERE e.status = 'active' AND ${STALE}
+      `SELECT e.id FROM hipocampo_entries e WHERE e.status = 'active' AND ${STALE}
        ORDER BY e.importance DESC, e.updated_at DESC, e.id LIMIT $1`, [Math.max(1, Math.min(Math.floor(Number(limit) || 10), 200))],
     );
     let indexed = 0, failed = 0;

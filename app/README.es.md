@@ -102,7 +102,7 @@ tu cuenta de Anthropic:
 - **Palabras clave y preguntas:** una llamada por memoria escribe
   de 8 a 20 palabras clave (sinónimos, siglas desarrolladas, nombres en inglés) y de 3 a 6
   preguntas que la memoria responde (técnica doc2query, la "key expansion" de LongMemEval). El
-  texto queda en la tabla derivada `knowledge_keys`, nunca en la memoria, y entra en la búsqueda
+  texto queda en la tabla derivada `hipocampo_keys`, nunca en la memoria, y entra en la búsqueda
   como una tercera señal del RRF (por significado) y como una unidad más del índice
   de texto. Así se resuelven preguntas hechas con otras palabras, como "revisión de calidad"
   para una memoria que solo dice "QA". Se genera en segundo plano después de los fragmentos y
@@ -161,7 +161,7 @@ Mantiene la memoria organizada desde el propio servidor, sin depender de un agen
    se sobrescribe en cada sesión con `hipocampo_state` y, si se dividiera, el
    proyecto se quedaría sin estado (`skipTask` en `src/curator.js`). Por el mismo motivo, el lint no marca "varios temas" en el estado.
 5. Los originales se reemplazan, nunca se borran. El historial queda en
-   `knowledge_curator_runs` y aparece en `GET /api/curator` y en el panel.
+   `hipocampo_curator_runs` y aparece en `GET /api/curator` y en el panel.
 
 | Variable | Valor por defecto | Uso |
 | --- | --- | --- |
@@ -186,7 +186,7 @@ y descarta un registro si se edita durante el cálculo. La respuesta informa
 1. **Fragmentos.** Cada memoria también se guarda en fragmentos de algunos párrafos
    (~900 caracteres, cortados al final de una frase y repitiendo la última frase del
    fragmento anterior), cada uno con su propio vector BGE-M3, en la tabla
-   `knowledge_chunks`. Así, un dato en medio de una memoria larga ya no se diluye
+   `hipocampo_chunks`. Así, un dato en medio de una memoria larga ya no se diluye
    en el resto del texto. Los fragmentos dependen solo del título y del contenido: cambiar
    el proyecto, el estado o la metadata no los recalcula.
 2. **Búsqueda híbrida.** La consulta compara el significado (el vector de la pregunta contra los
@@ -246,7 +246,7 @@ nació de ella.
 
 ### Registro de las búsquedas
 
-Cada `hipocampo_search` que hace un agente (por MCP) guarda en `knowledge_search_log` la
+Cada `hipocampo_search` que hace un agente (por MCP) guarda en `hipocampo_search_log` la
 pregunta, el proyecto, los ids devueltos, la nota del primero y el tiempo; un
 `hipocampo_get` de alguno de esos ids en los 30 minutos siguientes entra en `opened_ids`. Las búsquedas
 en las que no se abrió ningún resultado, o que se repitieron con otras palabras, son el material para
@@ -324,7 +324,7 @@ en la base real se debe evaluar con consultas y resultados esperados del propio 
 
 ```env
 PORT=3000
-DATABASE_URL=postgresql://hipocampo:TU_CONTRASENA@postgres:5432/knowledge
+DATABASE_URL=postgresql://hipocampo:TU_CONTRASENA@postgres:5432/hipocampo
 MCP_API_KEY=TU_CLAVE
 EMBEDDING_MODEL=Xenova/bge-m3
 EMBEDDING_DTYPE=q8

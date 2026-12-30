@@ -5,7 +5,7 @@
 export const CHUNK_TARGET = 900;
 export const CHUNK_MAX = 1300;
 
-// Same folding as the SQL function knowledge_fold(): lowercase, no accents or cedilla.
+// Same folding as the SQL function hipocampo_fold(): lowercase, no accents or cedilla.
 export function foldText(text) {
   return String(text || "").toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "");
 }
@@ -103,9 +103,9 @@ export function createChunkIndexer({ pool, embed, contextualize = null, log = co
     for (let attempt = 0; attempt < 3; attempt++) {
       const { rows } = await pool.query(
         `SELECT e.id, e.project, e.type, e.title, e.summary, e.tags, e.content, ${SOURCE_HASH} AS hash,
-                EXISTS (SELECT 1 FROM knowledge_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH}) AS fresh,
-                EXISTS (SELECT 1 FROM knowledge_chunks c WHERE c.entry_id = e.id AND c.source_hash LIKE ${SOURCE_HASH} || '%') AS usable
-         FROM knowledge_entries e WHERE e.id = $1`, [id],
+                EXISTS (SELECT 1 FROM hipocampo_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH}) AS fresh,
+                EXISTS (SELECT 1 FROM hipocampo_chunks c WHERE c.entry_id = e.id AND c.source_hash LIKE ${SOURCE_HASH} || '%') AS usable
+         FROM hipocampo_entries e WHERE e.id = $1`, [id],
       );
       const entry = rows[0];
       if (!entry) return { indexed: false, chunks: 0 };
@@ -129,13 +129,13 @@ export function createChunkIndexer({ pool, embed, contextualize = null, log = co
       const vectors = [];
       for (let i = 0; i < pieces.length; i++) vectors.push(await embed(`${headings[i]}\n\n${pieces[i]}`));
       const written = await withTransaction(pool, async (tx) => {
-        const check = await tx.query(`SELECT ${SOURCE_HASH} AS hash FROM knowledge_entries e WHERE e.id = $1 FOR UPDATE`, [id]);
+        const check = await tx.query(`SELECT ${SOURCE_HASH} AS hash FROM hipocampo_entries e WHERE e.id = $1 FOR UPDATE`, [id]);
         if (!check.rows[0]) return 0;
         if (check.rows[0].hash !== entry.hash) return -1; // Text changed while embedding: rebuild.
-        await tx.query("DELETE FROM knowledge_chunks WHERE entry_id = $1", [id]);
+        await tx.query("DELETE FROM hipocampo_chunks WHERE entry_id = $1", [id]);
         for (let i = 0; i < pieces.length; i++) {
           await tx.query(
-            `INSERT INTO knowledge_chunks (entry_id, chunk_index, heading, content, source_hash, embedding)
+            `INSERT INTO hipocampo_chunks (entry_id, chunk_index, heading, content, source_hash, embedding)
              VALUES ($1, $2, $3, $4, $5, $6::vector)`,
             [id, i, headings[i], pieces[i], entry.hash + suffix, `[${vectors[i].join(",")}]`],
           );
@@ -149,8 +149,8 @@ export function createChunkIndexer({ pool, embed, contextualize = null, log = co
 
   async function pendingIds(limit) {
     const { rows } = await pool.query(
-      `SELECT e.id FROM knowledge_entries e
-       WHERE NOT EXISTS (SELECT 1 FROM knowledge_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH})
+      `SELECT e.id FROM hipocampo_entries e
+       WHERE NOT EXISTS (SELECT 1 FROM hipocampo_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH})
        ORDER BY (e.status = 'active') DESC, e.importance DESC, e.updated_at DESC, e.id LIMIT $1`, [limit],
     );
     return rows.map((r) => r.id);
@@ -158,8 +158,8 @@ export function createChunkIndexer({ pool, embed, contextualize = null, log = co
 
   async function pendingCount() {
     const { rows } = await pool.query(
-      `SELECT count(*)::int AS pending FROM knowledge_entries e
-       WHERE NOT EXISTS (SELECT 1 FROM knowledge_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH})`,
+      `SELECT count(*)::int AS pending FROM hipocampo_entries e
+       WHERE NOT EXISTS (SELECT 1 FROM hipocampo_chunks c WHERE c.entry_id = e.id AND c.source_hash = ${HASH})`,
     );
     return rows[0].pending;
   }

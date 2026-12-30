@@ -160,8 +160,8 @@ if (COMPOSE) {
   // Another session holds a lock on the memories past the restore's 60 s lock_timeout, so the
   // restore fails after it started: the single transaction must leave every memory in place.
   const held = (await upload(bytes, "locked.dump")).body.token;
-  const locker = spawn("docker", ["compose", "-f", COMPOSE, "exec", "-T", "postgres", "psql", "-U", "hipocampo", "-d", "knowledge", "-c",
-    "BEGIN; LOCK TABLE knowledge_entries IN ACCESS SHARE MODE; SELECT pg_sleep(90); COMMIT;"], { stdio: "ignore" });
+  const locker = spawn("docker", ["compose", "-f", COMPOSE, "exec", "-T", "postgres", "psql", "-U", "hipocampo", "-d", "hipocampo", "-c",
+    "BEGIN; LOCK TABLE hipocampo_entries IN ACCESS SHARE MODE; SELECT pg_sleep(90); COMMIT;"], { stdio: "ignore" });
   await new Promise((res) => setTimeout(res, 3000));
   const failed = await post(`${DASH}/dashboard/api/backup/restore`, { token: held, confirm: "RESTAURAR" }, session, 600000);
   locker.kill();

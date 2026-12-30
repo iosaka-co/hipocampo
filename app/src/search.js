@@ -25,7 +25,7 @@ export function lexicalQuery(query) {
   return [...seen].join(" | ");
 }
 
-// Hybrid retrieval over passages (knowledge_chunks) plus each memory's whole-text vector.
+// Hybrid retrieval over passages (hipocampo_chunks) plus each memory's whole-text vector.
 // Each memory is represented by its best passage per signal; reciprocal rank fusion keeps
 // lexical and cosine evidence on comparable footing. Memories whose passages are still
 // pending fall back to the whole-memory lexical index, so nothing disappears meanwhile.
@@ -44,7 +44,7 @@ export function buildSearchQuery({ vector, query, project, home, type, limit = 8
     params.push(asOf);
     const day = `$${params.length}::date`;
     where[0] = `coalesce(valid_from, created_at::date) <= ${day} AND (status = 'active' OR (status = 'superseded'
-      AND (SELECT coalesce(n.valid_from, n.created_at::date) FROM knowledge_entries n WHERE n.id = knowledge_entries.superseded_by) > ${day}))`;
+      AND (SELECT coalesce(n.valid_from, n.created_at::date) FROM hipocampo_entries n WHERE n.id = hipocampo_entries.superseded_by) > ${day}))`;
   }
   if (project) {
     params.push(project);
@@ -61,12 +61,12 @@ export function buildSearchQuery({ vector, query, project, home, type, limit = 8
   return {
     values: params,
     text: `WITH eligible AS MATERIALIZED (
-      SELECT id, embedding, search_vector FROM knowledge_entries WHERE ${where.join(" AND ")}
+      SELECT id, embedding, search_vector FROM hipocampo_entries WHERE ${where.join(" AND ")}
     ), terms AS MATERIALIZED (
       SELECT CASE WHEN $2 = '' THEN NULL ELSE to_tsquery('simple', $2) END AS q
     ), semantic_units AS (
       SELECT c.entry_id AS id, c.chunk_index, c.embedding <=> $1::vector AS dist
-      FROM knowledge_chunks c JOIN eligible e ON e.id = c.entry_id WHERE c.embedding IS NOT NULL
+      FROM hipocampo_chunks c JOIN eligible e ON e.id = c.entry_id WHERE c.embedding IS NOT NULL
       UNION ALL
       SELECT id, -1, embedding <=> $1::vector FROM eligible WHERE embedding IS NOT NULL
     ), semantic AS (
@@ -75,16 +75,16 @@ export function buildSearchQuery({ vector, query, project, home, type, limit = 8
       ) best ORDER BY dist, id LIMIT 100
     ), lexical_units AS (
       SELECT c.entry_id AS id, c.chunk_index, ts_rank_cd(c.search_vector, t.q) AS weight
-      FROM knowledge_chunks c JOIN eligible e ON e.id = c.entry_id CROSS JOIN terms t
+      FROM hipocampo_chunks c JOIN eligible e ON e.id = c.entry_id CROSS JOIN terms t
       WHERE t.q IS NOT NULL AND c.search_vector @@ t.q
       UNION ALL
       SELECT e.id, -1, ts_rank_cd(e.search_vector, t.q)
       FROM eligible e CROSS JOIN terms t
       WHERE t.q IS NOT NULL AND e.search_vector @@ t.q
-        AND NOT EXISTS (SELECT 1 FROM knowledge_chunks c WHERE c.entry_id = e.id)
+        AND NOT EXISTS (SELECT 1 FROM hipocampo_chunks c WHERE c.entry_id = e.id)
       ${keys ? `UNION ALL
       SELECT k.entry_id, -2, ts_rank_cd(k.search_vector, t.q)
-      FROM knowledge_keys k JOIN eligible e ON e.id = k.entry_id CROSS JOIN terms t
+      FROM hipocampo_keys k JOIN eligible e ON e.id = k.entry_id CROSS JOIN terms t
       WHERE t.q IS NOT NULL AND k.search_vector @@ t.q` : ""}
     ), lexical AS (
       SELECT id, chunk_index, weight, row_number() OVER (ORDER BY weight DESC, id) AS rank FROM (
@@ -92,7 +92,7 @@ export function buildSearchQuery({ vector, query, project, home, type, limit = 8
       ) best ORDER BY weight DESC, id LIMIT 100
     ), expanded AS (
       ${keys ? `SELECT k.entry_id AS id, row_number() OVER (ORDER BY k.embedding <=> $1::vector, k.entry_id) AS rank
-      FROM knowledge_keys k JOIN eligible e ON e.id = k.entry_id WHERE k.embedding IS NOT NULL
+      FROM hipocampo_keys k JOIN eligible e ON e.id = k.entry_id WHERE k.embedding IS NOT NULL
       ORDER BY k.embedding <=> $1::vector, k.entry_id LIMIT 100` : "SELECT NULL::uuid AS id, NULL::bigint AS rank WHERE false"}
     ), found AS (
       SELECT id FROM semantic UNION SELECT id FROM lexical UNION SELECT id FROM expanded
@@ -115,9 +115,9 @@ export function buildSearchQuery({ vector, query, project, home, type, limit = 8
       CASE WHEN coalesce(f.semantic_chunk, -1) >= 0 THEN f.semantic_chunk ELSE f.lexical_chunk END AS chunk_index,
       sc.content AS semantic_passage, lc.content AS lexical_passage
     FROM fused f
-    JOIN knowledge_entries e ON e.id = f.id
-    LEFT JOIN knowledge_chunks sc ON sc.entry_id = f.id AND sc.chunk_index = f.semantic_chunk
-    LEFT JOIN knowledge_chunks lc ON lc.entry_id = f.id AND lc.chunk_index = f.lexical_chunk
+    JOIN hipocampo_entries e ON e.id = f.id
+    LEFT JOIN hipocampo_chunks sc ON sc.entry_id = f.id AND sc.chunk_index = f.semantic_chunk
+    LEFT JOIN hipocampo_chunks lc ON lc.entry_id = f.id AND lc.chunk_index = f.lexical_chunk
     ORDER BY f.score + ${boost} * ${RRF_BOOST} DESC, e.importance DESC, e.updated_at DESC, e.id
     LIMIT $${params.length}`
   };

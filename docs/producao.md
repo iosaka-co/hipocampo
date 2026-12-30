@@ -85,10 +85,10 @@ Uma cópia no mesmo servidor não sobrevive à perda do servidor. Leve a pasta `
 
 Ou envie para um Silo (projeto open source silo-backups), que guarda o histórico fora do servidor: com `BACKUP_URL` e `BACKUP_TOKEN` no `.env`, o `backup.sh` envia cada arquivo em pedaços (tentando de novo se a conexão cair) e só apaga a cópia local depois que o Silo confirma. Se o envio falhar, o arquivo fica em `backups/` e o script termina com erro, que aparece no log. Quem guarda os últimos backups passa a ser o Silo.
 
-Restaurar pela linha de comando num banco vazio:
+Restaurar pela linha de comando num banco vazio, com o app parado (o nome depois de `-d` é o do fim do `DATABASE_URL`):
 
 ```sh
-docker exec -i $(docker compose -f compose.prod.yaml ps -q postgres) pg_restore -U hipocampo -d knowledge --no-owner --no-privileges --no-comments < arquivo.dump
+docker exec -i $(docker compose -f compose.prod.yaml ps -q postgres) pg_restore -U hipocampo -d hipocampo --no-owner --no-privileges --no-comments < arquivo.dump
 ```
 
 ## Segurança

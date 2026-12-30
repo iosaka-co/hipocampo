@@ -38,7 +38,7 @@ export function createLinks({ pool }) {
     if (UUID.test(text)) return text;
     if (!PREFIX.test(text)) return null;
     const { rows } = await pool.query(
-      `SELECT id, title, status FROM knowledge_entries WHERE replace(id::text, '-', '') LIKE replace($1, '-', '') || '%' ORDER BY status = 'active' DESC, updated_at DESC LIMIT 5`,
+      `SELECT id, title, status FROM hipocampo_entries WHERE replace(id::text, '-', '') LIKE replace($1, '-', '') || '%' ORDER BY status = 'active' DESC, updated_at DESC LIMIT 5`,
       [text]
     );
     if (rows.length > 1) throw new AmbiguousIdError(text, rows);
@@ -56,7 +56,7 @@ export function createLinks({ pool }) {
       allPrefixes.length
         ? pool.query(
             `SELECT id, left(id::text, 8) AS prefix, project, type, title, status, superseded_by
-             FROM knowledge_entries WHERE left(id::text, 8) = ANY($1::text[])`,
+             FROM hipocampo_entries WHERE left(id::text, 8) = ANY($1::text[])`,
             [allPrefixes])
         : { rows: [] },
       pool.query(
@@ -64,8 +64,8 @@ export function createLinks({ pool }) {
                 CASE WHEN o.superseded_by = s.id THEN 'substituída por esta'
                      WHEN s.superseded_by = o.id THEN 'versão vigente'
                      ELSE 'cita esta' END AS relation
-         FROM knowledge_entries s
-         JOIN knowledge_entries o ON o.id <> s.id AND (
+         FROM hipocampo_entries s
+         JOIN hipocampo_entries o ON o.id <> s.id AND (
            o.superseded_by = s.id OR s.superseded_by = o.id
            OR position(left(s.id::text, 8) in o.content) > 0)
          WHERE s.id = ANY($1::uuid[])

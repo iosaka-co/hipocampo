@@ -86,7 +86,7 @@ Update app and dashboard together: the list returns `{ items, total }`, and sear
   into a temporary file, checks it with `pg_restore --list` and downloads it as `hipocampo_AAAAMMDD_HHMMSS.dump`,
   the same file the optional `deploy/backup.sh` creates. `POST /dashboard/api/backup/validate`
   receives the file (binary body), checks the `PGDMP` header, requires the
-  `knowledge_entries` table and returns the summary and a token valid for 30 minutes.
+  `hipocampo_entries` table and returns the summary and a token valid for 30 minutes.
   `POST /dashboard/api/backup/restore` with `{ token, confirm: "RESTAURAR" }` replaces 100% of the
   data in a single `psql` transaction (it drops and recreates the `public` schema and loads the dump);
   any error rolls everything back. The image installs `postgresql17-client`; the temporary file is deleted at the

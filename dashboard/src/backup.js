@@ -11,6 +11,7 @@ import os from "os";
 import path from "path";
 import readline from "readline";
 import { pipeline } from "stream/promises";
+import { RENAME_OLD_TABLES } from "./old-tables.js";
 
 const MAX_UPLOAD = Number(process.env.BACKUP_MAX_BYTES) || 2 * 1024 ** 3;
 const UPLOAD_TTL = 30 * 60 * 1000;
@@ -101,7 +102,7 @@ async function listArchive(file) {
   return Buffer.concat(out).toString("utf8");
 }
 
-// Counts the rows of knowledge_entries (and how many are active) from its COPY block without
+// Counts the rows of hipocampo_entries (and how many are active) from its COPY block without
 // loading the dump into memory: the status column is found in the COPY column list.
 export function entryCounter() {
   let inside = false;
@@ -125,9 +126,12 @@ export function entryCounter() {
   };
 }
 
+const OLD_TABLE = "knowledge_entries"; // before 2.1.0
+
 async function countEntries(file) {
+  // Either name, for backups from before 2.1.0.
   const counter = entryCounter();
-  await runTool("pg_restore", ["--data-only", "--table", "knowledge_entries", "--file", "-", file], null, {
+  await runTool("pg_restore", ["--data-only", "--table", "hipocampo_entries", "--table", OLD_TABLE, "--file", "-", file], null, {
     timeout: 300000,
     stdout: (stream) => readline.createInterface({ input: stream, crlfDelay: Infinity }).on("line", counter.line),
   });
@@ -145,11 +149,11 @@ export async function inspectDump(file) {
   return parseArchiveList(await listArchive(file));
 }
 
-// Parses `pg_restore --list`. Its header mixes "; dbname: knowledge" with "; Archive created at 2026-…" (no colon).
+// Parses `pg_restore --list`. Its header mixes "; dbname: hipocampo" with "; Archive created at 2026-…" (no colon).
 export function parseArchiveList(list) {
   const header = (label) => (list.match(new RegExp(`^;\\s+${label}:?\\s+(.+)$`, "m")) || [])[1]?.trim() || "";
   const tables = [...list.matchAll(/^\d+;\s+\d+\s+\d+\s+TABLE DATA\s+(\S+)\s+(\S+)\s/gm)].map((m) => `${m[1]}.${m[2]}`);
-  const hasEntries = /\sTABLE\s+public\s+knowledge_entries\s/.test(list);
+  const hasEntries = /\sTABLE\s+public\s+(hipocampo|knowledge)_entries\s/.test(list); // knowledge_: before 2.1.0
   return {
     createdAt: header("Archive created at"),
     database: header("dbname"),
@@ -179,7 +183,7 @@ export function createBackup({ pool, databaseUrl, log = console }) {
   }, 60000).unref();
 
   async function currentCounts() {
-    const r = await pool.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(DISTINCT project)::int AS projects FROM knowledge_entries`).catch(() => ({ rows: [{}] }));
+    const r = await pool.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(DISTINCT project)::int AS projects FROM hipocampo_entries`).catch(() => ({ rows: [{}] }));
     return r.rows[0];
   }
 
@@ -202,7 +206,7 @@ export function createBackup({ pool, databaseUrl, log = console }) {
       await pipeline(fs.createReadStream(file), res);
       log.info?.(`Backup exportado pelo painel: ${name} (${size} bytes)`);
       // Older servers lack the table: the export still counts, only the Health warning misses it.
-      await pool.query("INSERT INTO knowledge_backups (source, bytes) VALUES ('painel', $1)", [size]).catch(() => {});
+      await pool.query("INSERT INTO hipocampo_backups (source, bytes) VALUES ('painel', $1)", [size]).catch(() => {});
     } catch (e) {
       log.error?.("Exportação do backup falhou:", e.message);
       if (!res.headersSent) res.status(500).json({ error: `Não foi possível gerar o backup: ${e.message}` });
@@ -232,7 +236,7 @@ export function createBackup({ pool, databaseUrl, log = console }) {
       await pipeline(req, out);
       if (!size) throw new Error("Arquivo vazio.");
       const info = await inspectDump(file);
-      if (!info.hasEntries) throw new Error("O arquivo é um backup do PostgreSQL, mas não tem a tabela knowledge_entries: não é um backup do Hipocampo.");
+      if (!info.hasEntries) throw new Error("O arquivo é um backup do PostgreSQL, mas não tem a tabela hipocampo_entries: não é um backup do Hipocampo.");
       const counts = await countEntries(file);
       const token = crypto.randomUUID();
       const summary = { name, size, entries: counts.total, activeEntries: counts.active, ...info };
@@ -273,7 +277,8 @@ export function createBackup({ pool, databaseUrl, log = console }) {
             // A failed conversion must not commit a half script: abort the transaction instead
             // (mid-COPY the line is bad data, which aborts it just the same).
             if (code !== 0) sink.end(`\nSELECT 1/0; -- pg_restore falhou: ${err.replace(/\s+/g, " ").slice(0, 200)}\n`);
-            else sink.end();
+            // A backup made before 2.1.0 brings the old table names; pg_restore leaves search_path empty.
+            else sink.end(`\n${RENAME_OLD_TABLES}\n`);
           });
         },
       });
@@ -292,7 +297,7 @@ export function createBackup({ pool, databaseUrl, log = console }) {
   }
 
   async function status(_req, res) {
-    const last = await pool.query("SELECT max(made_at) AS at FROM knowledge_backups").catch(() => ({ rows: [{}] }));
+    const last = await pool.query("SELECT max(made_at) AS at FROM hipocampo_backups").catch(() => ({ rows: [{}] }));
     res.json({ busy, current: await currentCounts(), maxBytes: MAX_UPLOAD, lastBackup: last.rows[0]?.at ?? null });
   }
 

@@ -17,7 +17,7 @@ async function database() {
 }
 async function insert(db, name, { project = 'app', title, content = '', status = 'active', importance = 5, embedding = null }) {
   await db.query(
-    `INSERT INTO knowledge_entries (id, project, title, content, status, importance, embedding) VALUES ($1,$2,$3,$4,$5,$6,$7::vector)`,
+    `INSERT INTO hipocampo_entries (id, project, title, content, status, importance, embedding) VALUES ($1,$2,$3,$4,$5,$6,$7::vector)`,
     [id(name), project, title, content || title, status, importance, embedding],
   );
 }
@@ -68,7 +68,7 @@ test('a fact buried in a long memory is found through its passage, without accen
     const indexer = createChunkIndexer({ pool: db, embed });
     expect(await indexer.pendingCount()).toBe(2);
     expect(await indexer.indexPending({ limit: 10 })).toEqual({ indexed: 2, failed: 0, remaining: 0 });
-    const chunks = (await db.query('SELECT chunk_index, content FROM knowledge_chunks WHERE entry_id = $1 ORDER BY chunk_index', [id('acme')])).rows;
+    const chunks = (await db.query('SELECT chunk_index, content FROM hipocampo_chunks WHERE entry_id = $1 ORDER BY chunk_index', [id('acme')])).rows;
     expect(chunks.length).toBeGreaterThanOrEqual(3);
     const cronChunk = chunks.find((c) => c.content.includes('8426773'));
 
@@ -108,24 +108,24 @@ test('passages follow the text: metadata edits keep them, text edits rebuild the
       calls++;
       if (interfere) {
         interfere = false;
-        await db.query("UPDATE knowledge_entries SET content = 'Texto editado durante a indexação.' WHERE id = $1", [id('note')]);
+        await db.query("UPDATE hipocampo_entries SET content = 'Texto editado durante a indexação.' WHERE id = $1", [id('note')]);
       }
       return [1, 0, 0];
     } });
     expect(await indexer.indexEntry(id('note'))).toEqual({ indexed: true, chunks: 1 });
     expect(await indexer.indexEntry(id('note'), { onlyIfStale: true })).toMatchObject({ indexed: false });
     expect(calls).toBe(1);
-    await db.query('UPDATE knowledge_entries SET importance = 9, metadata = $2 WHERE id = $1', [id('note'), { owner: 'x' }]);
+    await db.query('UPDATE hipocampo_entries SET importance = 9, metadata = $2 WHERE id = $1', [id('note'), { owner: 'x' }]);
     expect(await indexer.pendingCount()).toBe(0);
-    await db.query("UPDATE knowledge_entries SET content = 'Segunda versão.' WHERE id = $1", [id('note')]);
+    await db.query("UPDATE hipocampo_entries SET content = 'Segunda versão.' WHERE id = $1", [id('note')]);
     expect(await indexer.pendingCount()).toBe(1);
     interfere = true;
     await indexer.indexEntry(id('note'));
-    const stored = (await db.query('SELECT content FROM knowledge_chunks WHERE entry_id = $1', [id('note')])).rows;
+    const stored = (await db.query('SELECT content FROM hipocampo_chunks WHERE entry_id = $1', [id('note')])).rows;
     expect(stored).toEqual([{ content: 'Texto editado durante a indexação.' }]);
     expect(await indexer.pendingCount()).toBe(0);
-    await db.query('DELETE FROM knowledge_entries WHERE id = $1', [id('note')]);
-    expect((await db.query('SELECT count(*)::int AS n FROM knowledge_chunks')).rows[0].n).toBe(0);
+    await db.query('DELETE FROM hipocampo_entries WHERE id = $1', [id('note')]);
+    expect((await db.query('SELECT count(*)::int AS n FROM hipocampo_chunks')).rows[0].n).toBe(0);
   } finally { await db.close(); }
 });
 
@@ -159,11 +159,11 @@ test('updates preserve embeddings, repair missing vectors and retry concurrent t
       computations.push(text);
       if (conflict) {
         conflict = false;
-        await db.query(`UPDATE knowledge_entries SET content='Concurrent context', source='External edit', updated_at=${NEXT_REVISION} WHERE id=$1`, [id('one')]);
+        await db.query(`UPDATE hipocampo_entries SET content='Concurrent context', source='External edit', updated_at=${NEXT_REVISION} WHERE id=$1`, [id('one')]);
       }
       return text.includes('Concurrent context') ? [0, 1, 0] : [0, 0, 1];
     } });
-    const vectorOf = async () => (await db.query('SELECT embedding::text AS vector FROM knowledge_entries WHERE id=$1', [id('one')])).rows[0].vector;
+    const vectorOf = async () => (await db.query('SELECT embedding::text AS vector FROM hipocampo_entries WHERE id=$1', [id('one')])).rows[0].vector;
     const metadataOnly = await update(id('one'), { importance: 9, metadata: { owner: 'test' } });
     expect(metadataOnly.importance).toBe(9);
     expect(metadataOnly.metadata).toEqual({ owner: 'test' });
@@ -190,7 +190,7 @@ test('updates preserve embeddings, repair missing vectors and retry concurrent t
     await expect(unavailable(id('one'), { title: 'Must not persist' })).rejects.toThrow('Model unavailable');
     expect((await update(id('one'), {})).title).toBe('New title');
     const crowded = createUpdater({ pool: db, embed: async () => {
-      await db.query(`UPDATE knowledge_entries SET importance=7, updated_at=${NEXT_REVISION} WHERE id=$1`, [id('one')]);
+      await db.query(`UPDATE hipocampo_entries SET importance=7, updated_at=${NEXT_REVISION} WHERE id=$1`, [id('one')]);
       return [1, 0, 0];
     } });
     await expect(crowded(id('one'), { title: 'Repeated conflicts' })).rejects.toMatchObject({ status: 409 });
@@ -204,7 +204,7 @@ test('every write moves updated_at forward, even within the same millisecond', a
     // A revision ahead of the clock stands for two writes in one millisecond, or a clock that stepped back.
     await insert(db, 'one', { title: 'Original', content: 'Text', embedding: '[1,0,0]' });
     await insert(db, 'two', { title: 'Replacement', content: 'Text', embedding: '[1,0,0]' });
-    await db.query("UPDATE knowledge_entries SET updated_at='2999-01-01T00:00:00Z' WHERE id=$1", [id('one')]);
+    await db.query("UPDATE hipocampo_entries SET updated_at='2999-01-01T00:00:00Z' WHERE id=$1", [id('one')]);
     const update = createUpdater({ pool: db, embed: async () => [1, 0, 0] });
     const edited = await update(id('one'), { importance: 8 });
     expect(edited.updated_at.toISOString()).toBe('2999-01-01T00:00:00.001Z');
@@ -220,19 +220,19 @@ test('vector repair fills missing embeddings without editing records and yields 
     await insert(db, 'a', { title: 'Missing A', content: 'Needs a vector', importance: 9 });
     await insert(db, 'b', { title: 'Missing B', content: 'Edited while embedding' });
     await insert(db, 'c', { title: 'Missing C', content: 'Second batch', importance: 1 });
-    const before = (await db.query('SELECT updated_at::text AS t FROM knowledge_entries WHERE id=$1', [id('a')])).rows[0].t;
+    const before = (await db.query('SELECT updated_at::text AS t FROM hipocampo_entries WHERE id=$1', [id('a')])).rows[0].t;
     const embedded = [];
     const repair = createVectorRepair({ pool: db, embed: async (text) => {
       embedded.push(text);
-      if (text.endsWith('Edited while embedding')) await db.query(`UPDATE knowledge_entries SET content='Changed', updated_at=${NEXT_REVISION} WHERE id=$1`, [id('b')]);
+      if (text.endsWith('Edited while embedding')) await db.query(`UPDATE hipocampo_entries SET content='Changed', updated_at=${NEXT_REVISION} WHERE id=$1`, [id('b')]);
       return [0, 1, 0];
     } });
     expect(await repair({ limit: 2 })).toEqual({ repaired: 1, skipped: 1, remaining: 2 });
     expect(embedded).toEqual(['Missing A\n\nNeeds a vector', 'Missing B\n\nEdited while embedding']);
-    const a = (await db.query('SELECT updated_at::text AS t, embedding::text AS v FROM knowledge_entries WHERE id=$1', [id('a')])).rows[0];
+    const a = (await db.query('SELECT updated_at::text AS t, embedding::text AS v FROM hipocampo_entries WHERE id=$1', [id('a')])).rows[0];
     expect(a).toEqual({ t: before, v: '[0,1,0]' });
-    expect((await db.query('SELECT embedding FROM knowledge_entries WHERE id=$1', [id('b')])).rows[0].embedding).toBeNull();
+    expect((await db.query('SELECT embedding FROM hipocampo_entries WHERE id=$1', [id('b')])).rows[0].embedding).toBeNull();
     expect(await repair({ limit: 10 })).toEqual({ repaired: 2, skipped: 0, remaining: 0 });
-    expect((await db.query('SELECT embedding::text AS v FROM knowledge_entries WHERE id=$1', [id('ok')])).rows[0].v).toBe('[1,0,0]');
+    expect((await db.query('SELECT embedding::text AS v FROM hipocampo_entries WHERE id=$1', [id('ok')])).rows[0].v).toBe('[1,0,0]');
   } finally { await db.close(); }
 });

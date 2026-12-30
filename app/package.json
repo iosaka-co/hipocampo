@@ -1,11 +1,11 @@
 {
   "name": "hipocampo-server",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test src/search.test.js src/chunk.test.js src/quality.test.js src/curator.test.js src/haiku.test.js src/links.test.js src/retrieval.test.js src/lang.test.js src/messages.test.js src/races.test.js src/version.test.js src/old-names.test.js",
+    "test": "node --test src/search.test.js src/chunk.test.js src/quality.test.js src/curator.test.js src/haiku.test.js src/links.test.js src/retrieval.test.js src/lang.test.js src/messages.test.js src/races.test.js src/version.test.js src/old-names.test.js src/old-tables.test.js",
     "eval": "node scripts/evaluate.mjs"
   },
   "engines": {

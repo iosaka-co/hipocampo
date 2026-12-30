@@ -16,7 +16,7 @@ const content = [
   `POSTGRES_PASSWORD=${databasePassword}`,
   '# The app and the dashboard use their own database user, without superuser rights.',
   `HIPOCAMPO_DB_PASSWORD=${appPassword}`,
-  `DATABASE_URL=postgresql://hipocampo:${appPassword}@postgres:5432/knowledge`,
+  `DATABASE_URL=postgresql://hipocampo:${appPassword}@postgres:5432/hipocampo`,
   `MCP_API_KEY=${secret()}`,
   `DASHBOARD_PASSWORD=${secret()}`,
   '# Language of the memories: pt, es or en.',

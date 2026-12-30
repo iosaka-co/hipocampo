@@ -103,7 +103,7 @@ your Anthropic account:
 - **Keywords and questions:** one call per memory writes
   8 to 20 keywords (synonyms, spelled-out acronyms, English names) and 3 to 6
   questions the memory answers (the doc2query technique, LongMemEval's "key expansion"). The
-  text goes into the derived table `knowledge_keys`, never into the memory, and joins the search
+  text goes into the derived table `hipocampo_keys`, never into the memory, and joins the search
   as a third RRF signal (by meaning) and as one more unit in the text
   index. It answers questions asked in other words, such as "quality review"
   for a memory that only says "QA". It is generated in the background after the chunks and
@@ -161,7 +161,7 @@ Keeps the memory organized from inside the server, without relying on an externa
    it is overwritten every session by `hipocampo_state` and, if split, the
    project would be left without a state (`skipTask` in `src/curator.js`). For the same reason, lint does not flag "several subjects" in the state.
 5. Originals are replaced, never deleted. The history is kept in
-   `knowledge_curator_runs` and shows up in `GET /api/curator` and in the dashboard.
+   `hipocampo_curator_runs` and shows up in `GET /api/curator` and in the dashboard.
 
 | Variable | Default | Use |
 | --- | --- | --- |
@@ -186,7 +186,7 @@ and gives up on a record edited during the computation. The response reports
 1. **Chunks.** Each memory is also stored as chunks of a few paragraphs
    (~900 characters, cut at the end of a sentence, repeating the last sentence of the
    previous chunk), each with its own BGE-M3 vector, in the table
-   `knowledge_chunks`. A fact in the middle of a long memory is no longer diluted
+   `hipocampo_chunks`. A fact in the middle of a long memory is no longer diluted
    by the rest of the text. Chunks depend only on the title and content: changing
    the project, status or metadata does not recompute them.
 2. **Hybrid search.** The query compares meaning (the question's vector against the
@@ -246,7 +246,7 @@ came out of it.
 
 ### Search log
 
-Each `hipocampo_search` an agent runs (over MCP) writes to `knowledge_search_log` the
+Each `hipocampo_search` an agent runs (over MCP) writes to `hipocampo_search_log` the
 question, the project, the ids returned, the top score and the time; a
 `hipocampo_get` of one of those ids within the next 30 minutes goes into `opened_ids`. Searches
 where no result was opened, or that were repeated in other words, are the raw material for
@@ -324,7 +324,7 @@ on real data should be evaluated with the project's own queries and expected res
 
 ```env
 PORT=3000
-DATABASE_URL=postgresql://hipocampo:YOUR_PASSWORD@postgres:5432/knowledge
+DATABASE_URL=postgresql://hipocampo:YOUR_PASSWORD@postgres:5432/hipocampo
 MCP_API_KEY=YOUR_KEY
 EMBEDDING_MODEL=Xenova/bge-m3
 EMBEDDING_DTYPE=q8

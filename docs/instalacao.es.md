@@ -88,7 +88,7 @@ docker compose -f compose.local.yaml up -d --build
 
 No uses `down -v` para mantenimiento: elimina los volúmenes y borra tus memorias. Exporta una copia en la pantalla Backup antes de cambios importantes. No cambies la contraseña de PostgreSQL en el `.env` esperando que un volumen ya inicializado la adopte.
 
-**Desde la 1.x:** hasta la versión 2.0.0 el MCP, las herramientas, las variables y los hooks se llamaban `knowledge`. Después de actualizar, lo que ya está conectado sigue funcionando con los nombres antiguos; el panel solo pide entrar de nuevo. Para pasar cada ordenador a los nombres nuevos, repita la petición de la pantalla **Instalar**: el instalador cambia los hooks, el MCP y los nombres en las reglas, y guarda una copia de cada archivo modificado. El nombre de la base no cambia.
+**Desde la 1.x:** hasta la versión 2.0.0 el MCP, las herramientas, las variables y los hooks se llamaban `knowledge`. Después de actualizar, lo que ya está conectado sigue funcionando con los nombres antiguos; el panel solo pide entrar de nuevo. Para pasar cada ordenador a los nombres nuevos, repita la petición de la pantalla **Instalar**: el instalador cambia los hooks, el MCP y los nombres en las reglas, y guarda una copia de cada archivo modificado. Desde la 2.1.0 las tablas también cambian de nombre, solas, la primera vez que el programa se inicia: exporte antes una copia. La base de una instalación antigua se sigue llamando `knowledge`, porque el nombre viene del final de `DATABASE_URL` en el `.env`; no lo cambie. Solo en un volumen nuevo, con un `.env` anterior a la 2.1.0, cambie ese final por `hipocampo`. Para volver a la 2.0.0, ejecute antes `deploy/undo-2.1.0.sql`.
 
 ## Problemas comunes
 

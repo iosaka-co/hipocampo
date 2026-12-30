@@ -31,18 +31,20 @@ echo "$(date -Is) start"
 
 mkdir -p "$DIR"
 chmod 700 "$DIR"
+# Database name from DATABASE_URL in .env: "knowledge" in an install from before 2.1.0.
+DB=$(env_value DATABASE_URL); DB=${DB%%\?*}; DB=${DB##*/}; DB=${DB:-hipocampo}
 # Same time zone as the dashboard's file names: TZ from .env, UTC without it.
 ZONE=$(env_value TZ)
 NAME="hipocampo_$(TZ=${ZONE:-UTC} date +%Y%m%d_%H%M%S).dump"
 TMP="$DIR/.$NAME.part"
 trap 'rm -f "$TMP"' EXIT
 
-docker exec "$PG" pg_dump -U postgres -d knowledge -Fc > "$TMP"
+docker exec "$PG" pg_dump -U postgres -d "$DB" -Fc > "$TMP"
 docker exec -i "$PG" pg_restore --list < "$TMP" > /dev/null
 mv "$TMP" "$DIR/$NAME"
 echo "$(date -Is) ok $(du -h "$DIR/$NAME" | cut -f1) $DIR/$NAME"
 # Tells the dashboard's Health screen there is a recent backup (best effort: an old schema just misses it).
-docker exec "$PG" psql -U postgres -d knowledge -qc "INSERT INTO knowledge_backups (source, bytes) VALUES ('backup.sh', $(stat -c %s "$DIR/$NAME"))" > /dev/null 2>&1 || true
+docker exec "$PG" psql -U postgres -d "$DB" -qc "INSERT INTO hipocampo_backups (source, bytes) VALUES ('backup.sh', $(stat -c %s "$DIR/$NAME"))" > /dev/null 2>&1 || true
 
 if [ -n "$BACKUP_URL" ]; then
   # The host may have no Node: the uploader runs in a throwaway container of the app image.

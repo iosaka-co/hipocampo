@@ -33,7 +33,7 @@ export function createUpdater({ pool, embed }) {
       const { rows } = await pool.query(
         `SELECT ${publicColumns}, embedding IS NOT NULL AS has_embedding,
                 updated_at::text AS revision
-         FROM knowledge_entries WHERE id=$1`, [id],
+         FROM hipocampo_entries WHERE id=$1`, [id],
       );
       const current = rows[0];
       if (!current) return null;
@@ -69,7 +69,7 @@ export function createUpdater({ pool, embed }) {
       // If text changed while the model ran, read it again before publishing its vector.
       values.push(current.revision);
       const result = await pool.query(
-        `UPDATE knowledge_entries SET ${assignments.join(', ')}, updated_at=${NEXT_REVISION}
+        `UPDATE hipocampo_entries SET ${assignments.join(', ')}, updated_at=${NEXT_REVISION}
          WHERE id=$1 AND updated_at=$${values.length}::timestamptz
          RETURNING ${publicColumns}`, values,
       );
@@ -88,20 +88,20 @@ export function createVectorRepair({ pool, embed }) {
   return async function embedMissing({ limit = 10 } = {}) {
     const size = Math.max(1, Math.min(Math.floor(Number(limit) || 10), 50));
     const { rows } = await pool.query(
-      `SELECT id, title, content, updated_at::text AS revision FROM knowledge_entries
+      `SELECT id, title, content, updated_at::text AS revision FROM hipocampo_entries
        WHERE embedding IS NULL ORDER BY importance DESC, updated_at DESC, id LIMIT $1`, [size],
     );
     let repaired = 0, skipped = 0;
     for (const row of rows) {
       const embedding = await embed(`${row.title}\n\n${row.content}`);
       const result = await pool.query(
-        `UPDATE knowledge_entries SET embedding=$2::vector
+        `UPDATE hipocampo_entries SET embedding=$2::vector
          WHERE id=$1 AND embedding IS NULL AND updated_at=$3::timestamptz RETURNING id`,
         [row.id, `[${embedding.join(',')}]`, row.revision],
       );
       if (result.rows[0]) repaired++; else skipped++;
     }
-    const { rows: [left] } = await pool.query('SELECT count(*)::int AS remaining FROM knowledge_entries WHERE embedding IS NULL');
+    const { rows: [left] } = await pool.query('SELECT count(*)::int AS remaining FROM hipocampo_entries WHERE embedding IS NULL');
     return { repaired, skipped, remaining: left.remaining };
   };
 }
@@ -119,7 +119,7 @@ export function createSupersede({ pool }) {
       throw error;
     }
     const { rows } = await pool.query(
-      'SELECT id, status, superseded_by FROM knowledge_entries WHERE id = ANY($1::uuid[])', [[id, supersededBy]],
+      'SELECT id, status, superseded_by FROM hipocampo_entries WHERE id = ANY($1::uuid[])', [[id, supersededBy]],
     );
     const old = rows.find(r => r.id === id), next = rows.find(r => r.id === supersededBy);
     if (!old || !next) {
@@ -133,7 +133,7 @@ export function createSupersede({ pool }) {
       throw error;
     }
     const result = await pool.query(
-      `UPDATE knowledge_entries SET status='superseded', superseded_by=$2, updated_at=${NEXT_REVISION}
+      `UPDATE hipocampo_entries SET status='superseded', superseded_by=$2, updated_at=${NEXT_REVISION}
        WHERE id=$1 RETURNING ${publicColumns}`, [id, supersededBy],
     );
     return result.rows[0];

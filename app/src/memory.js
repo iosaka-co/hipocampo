@@ -51,7 +51,7 @@ export function createMemory({
   async function neighbors(vector, project, { limit = 5, exclude = null } = {}) {
     const { rows } = await pool.query(
       `SELECT ${NEIGHBOR_COLUMNS}, 1 - (k.embedding <=> $1::vector) AS similarity
-       FROM knowledge_entries k
+       FROM hipocampo_entries k
        WHERE k.embedding IS NOT NULL AND k.status = 'active' AND (k.project = $2 OR k.project = 'global')
          AND ($4::uuid IS NULL OR k.id <> $4::uuid)
        ORDER BY k.embedding <=> $1::vector, k.id LIMIT $3`,
@@ -62,7 +62,7 @@ export function createMemory({
 
   async function insert(fields, vector, input) {
     const { rows } = await pool.query(
-      `INSERT INTO knowledge_entries
+      `INSERT INTO hipocampo_entries
         (id, project, type, title, content, status, importance, source, metadata, embedding,
          summary, tags, valid_from, expires_at, verified_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::vector,$11,$12::text[],$13::date,$14::timestamptz, now())
@@ -127,7 +127,7 @@ export function createMemory({
 
     if (fields.project !== "global") {
       // A slug nobody used yet is often a guess at an existing project's name.
-      const { rows: known } = await pool.query("SELECT DISTINCT project FROM knowledge_entries WHERE status = 'active'");
+      const { rows: known } = await pool.query("SELECT DISTINCT project FROM hipocampo_entries WHERE status = 'active'");
       const names = known.map((r) => r.project);
       if (!names.includes(fields.project)) {
         const like = similarProjects(fields.project, names);
@@ -140,7 +140,7 @@ export function createMemory({
     // Only one state per project: writing another one is always an update of the existing.
     if (fields.type === "estado" && !decision) {
       const { rows } = await pool.query(
-        "SELECT id, title FROM knowledge_entries WHERE project = $1 AND type = 'estado' AND status = 'active' ORDER BY updated_at DESC LIMIT 1",
+        "SELECT id, title FROM hipocampo_entries WHERE project = $1 AND type = 'estado' AND status = 'active' ORDER BY updated_at DESC LIMIT 1",
         [fields.project],
       );
       if (rows[0]) {
@@ -150,7 +150,7 @@ export function createMemory({
     }
     if (verb === "supersede") {
       // Check the target before saving, so a wrong id does not leave a stray new memory behind.
-      const { rows } = await pool.query("SELECT id FROM knowledge_entries WHERE id = $1", [target]);
+      const { rows } = await pool.query("SELECT id FROM hipocampo_entries WHERE id = $1", [target]);
       if (!rows[0]) throw new MemoryError(msg("error.not_found"), 404);
     }
     const closest = near[0];
@@ -182,18 +182,18 @@ export function createMemory({
 
   async function stateNow({ content, title, summary }, name) {
     const { rows } = await pool.query(
-      `SELECT ${publicColumns} FROM knowledge_entries WHERE project = $1 AND type = 'estado' AND status = 'active'
+      `SELECT ${publicColumns} FROM hipocampo_entries WHERE project = $1 AND type = 'estado' AND status = 'active'
        ORDER BY updated_at DESC LIMIT 1`, [name],
     );
     if (content === undefined) {
       const recent = await pool.query(
-        `SELECT id, type, title, summary, updated_at FROM knowledge_entries
+        `SELECT id, type, title, summary, updated_at FROM hipocampo_entries
          WHERE project = $1 AND status = 'active' AND type <> 'estado'
          ORDER BY (type IN ('regra', 'decisao', 'armadilha')) DESC, importance DESC, updated_at DESC LIMIT 12`, [name],
       );
       // Kept for hooks installed before the rules had their own sheet (rules() below). Global rules tagged "sempre" (how to work with the owner) go to every session, whatever the project.
       const always = await pool.query(
-        `SELECT id, title, content FROM knowledge_entries
+        `SELECT id, title, content FROM hipocampo_entries
          WHERE project = 'global' AND status = 'active' AND type = 'regra' AND 'sempre' = ANY(tags)
          ORDER BY importance DESC, updated_at DESC LIMIT 8`,
       );
@@ -211,7 +211,7 @@ export function createMemory({
   // The global rules sheet, with every active global rule and how it travels (rules.js).
   async function rules() {
     const { rows } = await pool.query(
-      `SELECT id, title, summary, content, tags FROM knowledge_entries
+      `SELECT id, title, summary, content, tags FROM hipocampo_entries
        WHERE project = 'global' AND status = 'active' AND type = 'regra' ORDER BY importance DESC, created_at DESC, id`,
     );
     return buildSheet(rows);
@@ -219,7 +219,7 @@ export function createMemory({
 
   async function setRule(id, mode) {
     const { rows } = await pool.query(
-      "SELECT tags, updated_at FROM knowledge_entries WHERE id = $1 AND project = 'global' AND status = 'active' AND type = 'regra'", [id],
+      "SELECT tags, updated_at FROM hipocampo_entries WHERE id = $1 AND project = 'global' AND status = 'active' AND type = 'regra'", [id],
     );
     if (!rows[0]) throw new MemoryError(msg("error.not_found"), 404);
     const kept = (rows[0].tags || []).filter((tag) => !Object.values(MODE_TAGS).includes(tag));
@@ -235,7 +235,7 @@ export function createMemory({
     const { rows } = await pool.query(
       `SELECT id, project, type, title, content, summary, metadata, importance, created_at, updated_at, verified_at, expires_at,
               retrieval_count, last_retrieved_at, embedding IS NOT NULL AS has_vector
-       FROM knowledge_entries WHERE status = 'active' ${scope} ORDER BY updated_at DESC LIMIT 2000`, params,
+       FROM hipocampo_entries WHERE status = 'active' ${scope} ORDER BY updated_at DESC LIMIT 2000`, params,
     );
     const issues = [];
     // Lint problems bring their own message; the queue's own kinds are issue.<kind> and fix.<kind>.
@@ -271,7 +271,7 @@ export function createMemory({
     const pairParams = [...params];
     const { rows: pairs } = await pool.query(
       `SELECT a.id AS a, b.id AS b, 1 - (a.embedding <=> b.embedding) AS similarity
-       FROM knowledge_entries a JOIN knowledge_entries b
+       FROM hipocampo_entries a JOIN hipocampo_entries b
          ON a.id < b.id AND a.project = b.project AND b.status = 'active' AND b.embedding IS NOT NULL
        WHERE a.status = 'active' AND a.embedding IS NOT NULL ${scope.replace("project", "a.project")}
          AND 1 - (a.embedding <=> b.embedding) >= 0.8
@@ -302,7 +302,7 @@ export function createMemory({
   async function markRetrieved(ids) {
     if (!ids.length) return;
     await pool.query(
-      "UPDATE knowledge_entries SET retrieval_count = retrieval_count + 1, last_retrieved_at = now() WHERE id = ANY($1::uuid[])", [ids],
+      "UPDATE hipocampo_entries SET retrieval_count = retrieval_count + 1, last_retrieved_at = now() WHERE id = ANY($1::uuid[])", [ids],
     );
   }
 

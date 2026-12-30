@@ -74,7 +74,7 @@ async function homeProject(name, remote) {
   const own = slug(name);
   if (!own) return own;
   if (Date.now() - known.at > 60_000) {
-    const { rows } = await pool.query("SELECT DISTINCT project FROM knowledge_entries WHERE status = 'active'");
+    const { rows } = await pool.query("SELECT DISTINCT project FROM hipocampo_entries WHERE status = 'active'");
     known = { at: Date.now(), names: rows.map((r) => r.project) };
   }
   const found = folderProject(own, known.names);
@@ -121,13 +121,13 @@ async function relatedMemories({ id: given, limit = 6, project: rawProject }) {
   const id = await links.resolveId(given);
   if (!id) return [];
   const max = Math.max(1, Math.min(Math.floor(Number(limit) || 6), 20));
-  const source = (await pool.query("SELECT id, content FROM knowledge_entries WHERE id = $1", [id])).rows[0];
+  const source = (await pool.query("SELECT id, content FROM hipocampo_entries WHERE id = $1", [id])).rows[0];
   if (!source) return [];
   const explicit = ((await links.linksOf([source])).get(id) || []).filter((l) => !project || l.project === project);
   const neighbours = await similarMemories({ id, limit: max, project });
   const sims = explicit.length
     ? new Map((await pool.query(
-        `SELECT k.id, 1 - (k.embedding <=> s.embedding) AS similarity FROM knowledge_entries s JOIN knowledge_entries k ON k.id = ANY($2::uuid[])
+        `SELECT k.id, 1 - (k.embedding <=> s.embedding) AS similarity FROM hipocampo_entries s JOIN hipocampo_entries k ON k.id = ANY($2::uuid[])
          WHERE s.id = $1 AND s.embedding IS NOT NULL AND k.embedding IS NOT NULL`, [id, explicit.map((l) => l.id)])).rows.map((r) => [r.id, Number(r.similarity)]))
     : new Map();
   const seen = new Set(explicit.map((l) => l.id));
@@ -143,8 +143,8 @@ async function similarMemories({ id, limit = 6, project }) {
   if (project) { params.push(project); filter = `AND k.project = $${params.length}`; }
   const result = await pool.query(
     `SELECT ${RELATED_COLUMNS}, 1 - (k.embedding <=> s.embedding) AS similarity
-     FROM knowledge_entries s
-     JOIN knowledge_entries k ON k.id <> s.id AND k.embedding IS NOT NULL AND k.status = 'active' ${filter}
+     FROM hipocampo_entries s
+     JOIN hipocampo_entries k ON k.id <> s.id AND k.embedding IS NOT NULL AND k.status = 'active' ${filter}
      WHERE s.id = $1 AND s.embedding IS NOT NULL
      ORDER BY k.embedding <=> s.embedding, k.id LIMIT $2`,
     params
@@ -161,9 +161,9 @@ async function getMemory(given, { withLinks = false } = {}) {
             e.summary, e.tags, e.valid_from, e.verified_at, e.expires_at, e.retrieval_count, e.last_retrieved_at,
             e.superseded_by, n.title AS superseded_by_title, e.created_at, e.updated_at,
             coalesce((SELECT json_agg(json_build_object('id', o.id, 'title', o.title, 'updated_at', o.updated_at) ORDER BY o.updated_at DESC)
-                      FROM knowledge_entries o WHERE o.superseded_by = e.id), '[]'::json) AS supersedes
-     FROM knowledge_entries e
-     LEFT JOIN knowledge_entries n ON n.id = e.superseded_by
+                      FROM hipocampo_entries o WHERE o.superseded_by = e.id), '[]'::json) AS supersedes
+     FROM hipocampo_entries e
+     LEFT JOIN hipocampo_entries n ON n.id = e.superseded_by
      WHERE e.id = $1`,
     [id]
   );
@@ -234,7 +234,7 @@ async function listMemories({ project: rawProject, type, status = "active", orde
   const result = await pool.query(
     `SELECT id, project, type, title, left(content, 280) AS excerpt, length(content) > 280 AS truncated,
             status, importance, updated_at, count(*) OVER()::int AS total
-     FROM knowledge_entries ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+     FROM hipocampo_entries ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
      ORDER BY ${orderSql}, id LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );
@@ -271,7 +271,7 @@ async function hybridSearch(rawInput, { source = "api" } = {}) {
     if (source === "api") return;
     noteRetrieved(results.map((r) => r.id));
     pool.query(
-      `INSERT INTO knowledge_search_log (source, query, project, home, result_ids, top_score, duration_ms) VALUES ($1, $2, $3, $4, $5::uuid[], $6, $7)`,
+      `INSERT INTO hipocampo_search_log (source, query, project, home, result_ids, top_score, duration_ms) VALUES ($1, $2, $3, $4, $5::uuid[], $6, $7)`,
       [source, input.query.slice(0, 500), input.project || null, input.home || null, results.map((r) => r.id),
         results[0]?.rerank_score ?? null, Math.round(performance.now() - started)],
     ).catch((error) => console.error("Search log:", error.message));
@@ -281,8 +281,8 @@ async function hybridSearch(rawInput, { source = "api" } = {}) {
 // Opening a memory shortly after a search that returned it is the "click" of agent memory.
 function noteOpened(id) {
   pool.query(
-    `UPDATE knowledge_search_log SET opened_ids = array_append(opened_ids, $1::uuid)
-     WHERE id = (SELECT id FROM knowledge_search_log WHERE $1::uuid = ANY(result_ids) AND at > now() - interval '30 minutes' ORDER BY at DESC LIMIT 1)
+    `UPDATE hipocampo_search_log SET opened_ids = array_append(opened_ids, $1::uuid)
+     WHERE id = (SELECT id FROM hipocampo_search_log WHERE $1::uuid = ANY(result_ids) AND at > now() - interval '30 minutes' ORDER BY at DESC LIMIT 1)
        AND NOT ($1::uuid = ANY(opened_ids))`, [id],
   ).catch((error) => console.error("Search log:", error.message));
 }
@@ -627,8 +627,8 @@ app.get("/api/search-log", auth, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT l.id, l.at, l.source, l.query, l.project, l.home, l.result_ids, l.top_score, l.duration_ms, l.opened_ids,
          (SELECT coalesce(json_agg(json_build_object('id', e.id, 'title', e.title, 'project', e.project, 'type', e.type)
-            ORDER BY array_position(l.result_ids, e.id)), '[]') FROM knowledge_entries e WHERE e.id = ANY(l.result_ids)) AS memories
-       FROM knowledge_search_log l WHERE l.at > now() - make_interval(days => $1)
+            ORDER BY array_position(l.result_ids, e.id)), '[]') FROM hipocampo_entries e WHERE e.id = ANY(l.result_ids)) AS memories
+       FROM hipocampo_search_log l WHERE l.at > now() - make_interval(days => $1)
        ${opened === "1" ? "AND cardinality(l.opened_ids) > 0" : ""}
        ORDER BY l.at DESC LIMIT $2`, [days ?? 30, limit ?? 500]);
     res.json({ results: rows });

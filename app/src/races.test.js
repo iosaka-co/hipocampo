@@ -34,7 +34,7 @@ test("supersede accepts the id in capital letters", { skip }, async () => {
   const { db, fact } = await setup();
   const old = await fact("Porta antiga");
   const next = await fact("Porta nova", { decision: `supersede:${old.id.toUpperCase()}` });
-  const { rows: [row] } = await db.query("SELECT status, superseded_by FROM knowledge_entries WHERE id = $1", [old.id]);
+  const { rows: [row] } = await db.query("SELECT status, superseded_by FROM hipocampo_entries WHERE id = $1", [old.id]);
   assert.equal(row.status, "superseded");
   assert.equal(row.superseded_by, next.id);
 });
@@ -42,7 +42,7 @@ test("supersede accepts the id in capital letters", { skip }, async () => {
 test("supersede of a memory that does not exist saves nothing", { skip }, async () => {
   const { fact, count } = await setup();
   await assert.rejects(fact("Porta nova", { decision: "supersede:00000000-0000-4000-8000-000000000000" }), { status: 404 });
-  assert.equal(await count("SELECT id FROM knowledge_entries"), 0);
+  assert.equal(await count("SELECT id FROM hipocampo_entries"), 0);
 });
 
 test("dates must be written as YYYY-MM-DD, never in a format the database could read backwards", { skip }, async () => {
@@ -73,7 +73,7 @@ test("two sessions saving the state at the same time leave a single state", { sk
     memory.state({ project: "demo", content: "Parou na etapa 4 da auditoria, em 14/12/2026." }),
     memory.write({ project: "demo", type: "estado", title: "Estado do demo", content: "Parou na etapa 5 da auditoria, em 14/12/2026." }),
   ]);
-  assert.equal(await count("SELECT id FROM knowledge_entries WHERE project = 'demo' AND type = 'estado' AND status = 'active'"), 1);
+  assert.equal(await count("SELECT id FROM hipocampo_entries WHERE project = 'demo' AND type = 'estado' AND status = 'active'"), 1);
 });
 
 test("the curator never overwrites an edit made while the model was thinking", { skip }, async () => {
@@ -90,7 +90,7 @@ test("the curator never overwrites an edit made while the model was thinking", {
   };
   const curator = createCurator({ pool: db, memory, updateMemory, supersede, llm, log: () => {} });
   const result = await curator.run({ reason: "test" });
-  const { rows: [after] } = await db.query("SELECT content, metadata FROM knowledge_entries WHERE id = $1", [row.id]);
+  const { rows: [after] } = await db.query("SELECT content, metadata FROM hipocampo_entries WHERE id = $1", [row.id]);
   assert.equal(after.content, edited);
   assert.equal(result.actions.filter((a) => a.id === row.id && a.code === "curator.moved_progress").length, 0);
 });
@@ -105,7 +105,7 @@ test("a save based on an old copy of the memory is refused instead of erasing th
     updateMemory(row.id, { content: "Segunda pessoa: o painel usa a porta 5000 desde 14/12/2026." }, { expectedUpdatedAt: seen }),
     (error) => error.status === 409,
   );
-  const { rows: [after] } = await db.query("SELECT content FROM knowledge_entries WHERE id = $1", [row.id]);
+  const { rows: [after] } = await db.query("SELECT content FROM hipocampo_entries WHERE id = $1", [row.id]);
   assert.match(after.content, /Primeira pessoa/);
 });
 
